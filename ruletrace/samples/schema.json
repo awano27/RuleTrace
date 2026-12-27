@@ -1,0 +1,18 @@
+{
+  "orders": {
+    "table": "orders",
+    "columns": {"order_id":"TEXT", "order_store":"TEXT", "pickup_store":"TEXT", "order_no":"TEXT", "order_amount":"INTEGER"},
+    "labels": ["注文ID", "注文店舗", "受取店舗", "注文番号", "注文金額"],
+    "blank": "null"
+  },
+  "payments": {
+    "table": "payments",
+    "columns": {"payment_id":"TEXT", "pay_store":"TEXT", "ref_no":"TEXT", "amount":"INTEGER"},
+    "labels": ["決済ID", "決済店舗", "参照番号", "金額"],
+    "blank": "null"
+  },
+  "constraints": [
+    {"kind":"unique","cols":["order_store","order_no"],"table":"orders","source":"human","confirmed":true},
+    {"kind":"unique","cols":["pay_store","ref_no"],"table":"payments","source":"human","confirmed":true}
+  ]
+}

@@ -1,0 +1,44 @@
+name: RuleTrace
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: List changes and replay cases
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -eu
+          echo "SQL changes"
+          git diff --name-status "$BASE" HEAD -- '*.sql'
+          echo "Rule changes requiring human review"
+          git diff --name-status "$BASE" HEAD -- '*.rule.json'
+          status=0
+          count=0
+          while IFS= read -r -d '' rule; do
+            count=$((count + 1))
+            python -B -m ruletrace check "$rule" || status=1
+            if git cat-file -e "$BASE:$rule" 2>/dev/null; then
+              python -B -m ruletrace check "$rule" --base "$BASE" || {
+                code=$?
+                if [ "$code" = 2 ]; then
+                  echo "Review the rule change separately."
+                else
+                  status=1
+                fi
+              }
+            fi
+          done < <(git ls-files -z -- '*.rule.json')
+          test "$count" -gt 0
+          exit "$status"

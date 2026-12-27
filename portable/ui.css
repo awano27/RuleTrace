@@ -1,0 +1,15 @@
+.quick{background:#f3f6ff;border:1px solid #dfe6fc;padding:15px 16px;border-radius:12px}
+.quick strong,.stepTitle{font-size:14px;color:#253998}.quick p{margin:7px 0}
+summary{cursor:pointer;font-size:13px;color:#3551d9}
+.quick .spread,.foot,.hgroup .actions{flex-wrap:wrap}
+.stepTitle{margin-top:22px;font-weight:650}
+#copyStatus{display:block;color:#057d63;font-size:13px;margin-top:7px}
+#copyStatus:empty{display:none}#mDraft,#editor{margin-top:10px}
+#ghDraft{font-size:13px;line-height:1.65}
+#source,label[for=source]{display:none}
+.journey{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.journey h2{font-size:18px;margin:16px 0 4px}.journey .spread{color:#627195;font-size:15px;font-weight:600}
+.journey p{margin-bottom:20px;flex:1}.journey section{display:flex;flex-direction:column}.journey button{align-self:flex-start}
+@media(max-width:1000px){.journey{grid-template-columns:1fr;gap:0}.hgroup{flex-wrap:wrap}}
+@media(max-width:500px){.dfoot .btn{font-size:12px}.dfoot{padding-inline:10px;gap:7px}.dfoot .btn .i{display:none}.hgroup>.actions>.btn{padding-inline:9px;font-size:12px}.bar .actions{flex-wrap:wrap}.bottom-note{flex-wrap:wrap}}
+@media(max-width:370px){.crumb strong{display:none}.bar .actions{gap:1px}.hgroup .actions{gap:6px}.hgroup .actions .i{display:none}}

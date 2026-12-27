@@ -1,0 +1,21 @@
+# 単体 HTML 版の開発
+
+配布物は [RuleTrace.html](../RuleTrace.html) だけで動きます。展開後のランタイムにネットワーク、Python、Node、Web サーバーは不要です。Edge または Chrome でローカル HTML、JavaScript、Web Workers、WebAssembly の利用が許可されている環境を対象にします。制限がある場合は [テキスト手順](../RuleTrace-Copilot.txt) を参照してください。
+
+## 再ビルドと動作確認
+
+開発用の Python 3.11 以上と、ブラウザーテストに Playwright を使います。プロジェクトのルートで実行します。
+
+```sh
+python -B portable/build.py
+python -B tests/portable.py --browser chromium
+python -B tests/portable.py --browser msedge chrome
+```
+
+スクリプトは同梱済みの依存ファイルを照合し、HTML に UI、架空データ、SQL エンジン、ライセンスを埋め込みます。テストは HTML だけを空の一時フォルダーにコピーし、オフラインのブラウザーで実行します。クリップボードはテスト用の代替を使い、書き込み成功と拒否の両方を確認します。アカウントには接続しません。
+
+- `engine.js` が会議の候補を抽出し、期待値を SQL と独立して組み立てます。
+- `worker.js` は毎回新しいメモリ上の SQLite で、固定した架空の表を作成します。読み取り専用に切り替え、対応する SELECT を実行します。処理が5秒を超えた場合、ページ側から Worker を終了します。
+- `workflow.js` が2つの依頼文、入力中の状態、JSON の読み書きを扱います。SQL を含めると明示した場合を除き、ファイルには名前と規則や条件を記録します。会議本文を保存しません。クラウド同期や署名付きの承認処理はありません。
+- 単体版の `*.ruletrace.json` はブラウザー内で再利用するためのファイルです。Python 版の `*.draft.json`、`*.rule.json` と形式が異なります。
+- [sql.js](https://github.com/sql-js/sql.js) 1.17.0 の `dist/sql-wasm-inline.js` を [npm 配布物](https://registry.npmjs.org/sql.js/-/sql.js-1.17.0.tgz) から取得し、[MIT ライセンス](vendor/sql.js/LICENSE) とともに同梱しています。取得時に npm の SHA-512 と照合しています。ビルドは通信を行いません。

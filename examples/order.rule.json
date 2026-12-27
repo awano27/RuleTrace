@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "case": {
+    "format": 1,
+    "options": {
+      "kind": "orders",
+      "rule": "order",
+      "mode": "any",
+      "source": "sample",
+      "origin": "machine",
+      "hours": 24,
+      "fee": 50,
+      "cardinality": "1:1",
+      "db": "SQLite"
+    },
+    "target": "examples/fixed.sql",
+    "tables": {
+      "orders": {
+        "table": "orders",
+        "columns": {
+          "order_id": "TEXT",
+          "order_store": "TEXT",
+          "pickup_store": "TEXT",
+          "order_no": "TEXT",
+          "order_amount": "INTEGER"
+        },
+        "labels": [
+          "注文ID",
+          "注文店舗",
+          "受取店舗",
+          "注文番号",
+          "注文金額"
+        ],
+        "blank": "null"
+      },
+      "payments": {
+        "table": "payments",
+        "columns": {
+          "payment_id": "TEXT",
+          "pay_store": "TEXT",
+          "ref_no": "TEXT",
+          "amount": "INTEGER"
+        },
+        "labels": [
+          "決済ID",
+          "決済店舗",
+          "参照番号",
+          "金額"
+        ],
+        "blank": "null"
+      },
+      "constraints": [
+        {
+          "kind": "unique",
+          "cols": [
+            "order_store",
+            "order_no"
+          ],
+          "table": "orders",
+          "source": "human",
+          "confirmed": true
+        },
+        {
+          "kind": "unique",
+          "cols": [
+            "pay_store",
+            "ref_no"
+          ],
+          "table": "payments",
+          "source": "human",
+          "confirmed": true
+        }
+      ]
+    },
+    "fixture": {
+      "orders": [
+        [
+          "O1",
+          "A",
+          "B",
+          "00123",
+          4000
+        ],
+        [
+          "O2",
+          "B",
+          "A",
+          "00123",
+          4000
+        ]
+      ],
+      "payments": [
+        [
+          "P1",
+          "A",
+          "00123",
+          4000
+        ],
+        [
+          "P2",
+          "B",
+          "00123",
+          4000
+        ]
+      ]
+    },
+    "expected": [
+      [
+        "O1",
+        "P1",
+        4000
+      ],
+      [
+        "O2",
+        "P2",
+        4000
+      ]
+    ],
+    "known_wrong": "pickup",
+    "probes": [
+      {
+        "fixture": {
+          "orders": [
+            [
+              "O1",
+              "A",
+              "A",
+              "00123",
+              4000
+            ],
+            [
+              "O2",
+              "A",
+              "A",
+              "123",
+              4000
+            ]
+          ],
+          "payments": [
+            [
+              "P1",
+              "A",
+              "00123",
+              4000
+            ],
+            [
+              "P2",
+              "A",
+              "123",
+              4000
+            ]
+          ]
+        },
+        "expected": [
+          [
+            "O1",
+            "P1",
+            4000
+          ],
+          [
+            "O2",
+            "P2",
+            4000
+          ]
+        ]
+      }
+    ],
+    "output": [
+      "left_id",
+      "right_id",
+      "amount"
+    ]
+  },
+  "answer": "order",
+  "digest": "b6c3e649922d5096b84154e38f0e6b362b765372cae744079388bcd72d67e7d7",
+  "approval": {
+    "account": "demo-reviewer",
+    "reference": "DEMO-01",
+    "date": "2026-12-27",
+    "digest": "b6c3e649922d5096b84154e38f0e6b362b765372cae744079388bcd72d67e7d7"
+  },
+  "run": "python -m ruletrace check examples/order.rule.json"
+}
