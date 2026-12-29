@@ -16,15 +16,14 @@ const portableEngine=(()=>{
     }
     return out
   }
+  const patterns=Object.fromEntries(Object.entries(sample.patterns).map(([k,v])=>[k,new RegExp(v,'i')]))
   function notes(text,source){
     if(!text.trim()||text.length>250000)throw Error('要約は1〜250,000文字で入力してください。')
-    const result=new Map()
-    let pending=0,hold=false
-    function add(x){
-      const o=options({...x,source})
-      result.set([o.kind,o.rule,o.hours,o.fee].join('/'),{...o,line:x.line})
-    }
+    let candidates=[],pending=0,held=0,hold=false,structured=false,previous=0
+    const conflicts=new Set()
+    const add=x=>candidates.push({...options({...x,source}),line:x.line})
     if(/^\s*(?:\{|\[\s*[\[{"\]])/.test(text)){
+      structured=true
       let doc
       try{doc=JSON.parse(text)}catch{throw Error('JSON を読み取れません。決定事項をテキストで貼り付けてください。')}
       const lines=[]
@@ -38,9 +37,15 @@ const portableEngine=(()=>{
         }
       }
       if(Array.isArray(doc?.suggestions)){
+        held=doc.held??0
+        pending=doc.pending??0
+        if(!num(held,0,250000)||!num(pending,0,250000))throw Error('保留件数を確認してください。')
+        pending=Math.max(held,pending)
         for(const x of doc.suggestions){
+          if(!x||typeof x!=='object')throw Error('候補の形式を確認してください。')
           if(x.kind==='cancel'&&(!num(x.hours,1,720)||!num(x.fee,1,100)))throw Error('キャンセル期限と料率を確認してください。')
-          add({kind:x.kind,rule:x.rule,hours:x.hours,fee:x.fee})
+          if(x.conflict===true)conflicts.add(x.kind)
+          add({kind:x.kind,rule:x.rule,hours:x.kind==='cancel'?x.hours:24,fee:x.kind==='cancel'?x.fee:50})
         }
       }else walk(doc,0)
       text=lines.join('\n')
@@ -49,30 +54,43 @@ const portableEngine=(()=>{
       const line=i+1
       s=s.replace(/[*`]/g,'').replace(/^[-•# \[【\s]+/,'').trim()
       if(!s)return
-      if(/^(決定事項|決定済み|確定|合意事項|Decision)/i.test(s))hold=false
+      if(/^(決定事項|決定済み|確定|合意事項|Decision)/i.test(s)){hold=false;previous=0}
       if(/^(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)/i.test(s))hold=true
-      if(hold||/未定|未確定|検討|次回|保留|要確認|見送り|廃止|未決|疑問|提案|暫定|予定|確認する|しない|禁止|不明|ではない|[?]/.test(s)){pending++;return}
-      if(/決済|照合|突合|紐付|ひも付|結合|支払|payment/i.test(s)){
+      if(hold){pending++;previous=0;return}
+      const cancel=patterns.cancel.test(s),compact=s.replace(/\s/g,'')
+      const h=compact.match(patterns.deadline),f=s.match(patterns.fee)
+      const unsupported=cancel&&(!h||!f||compact.split('時間前').length!==2||s.split('%').length!==2||!num(+h[1],1,720)||!num(+f[1],1,100))
+      const order=patterns.order.test(s)
+      const orderDetail=order||patterns.orderDetail.test(s),cancelDetail=cancel||patterns.cancelDetail.test(s)
+      if(patterns.qualifier.test(s)||unsupported||(!cancel&&s.includes('%'))){
+        const related=previous&&(candidates.at(-1).kind==='orders'?orderDetail:cancelDetail)
+        if(previous&&(related||(!orderDetail&&!cancelDetail&&patterns.continuation.test(s)))){
+          candidates=candidates.filter(x=>x.line!==previous)
+          pending++;held++
+        }
+        previous=0;pending++;held++;return
+      }
+      if(patterns.pending.test(s)){pending++;previous=0;return}
+      const start=candidates.length
+      if(order){
         if(/注文(?:した|時の)?店(?:舗)?|購入店舗|受注店舗|order_store/i.test(s))add({kind:'orders',rule:'order',line})
         if(/受け?取り?店(?:舗)?|pickup_store/i.test(s))add({kind:'orders',rule:'pickup',line})
       }
-      if(/キャンセル|取消|無料|cancel/i.test(s)){
-        const h=s.replace(/\s/g,'').match(/(?<![0-9.])(\d{1,3})時間前(まで|以前|より前)(?:は|なら|のキャンセルは)?無料/)
-        const f=[...s.matchAll(/(?<![0-9.])(\d{1,3})\s*%/g)]
-        if(!h||f.length!==1||!num(+h[1],1,720)||!num(+f[0][1],1,100)){pending++;return}
-        add({kind:'cancel',rule:h[2]==='より前'?'exclusive':'inclusive',hours:+h[1],fee:+f[0][1],line})
-      }
+      if(cancel)add({kind:'cancel',rule:h[2]==='より前'?'exclusive':'inclusive',hours:+h[1],fee:+f[1],line})
+      previous=candidates.length>start?line:0
     })
+    const result=new Map(candidates.map(o=>[[o.kind,o.rule,o.hours,o.fee].join('/'),o]))
     const counts={orders:0,cancel:0}
     for(const x of result.values())counts[x.kind]++
-    return {pending,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1}))}
+    return {pending,held,structured,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1||conflicts.has(x.kind)}))}
   }
   function casesFor(o){
     if(o.kind==='cancel'){
       const t=o.hours*60
-      const bookings=[t+1,t,t-1,0].map((v,i)=>['B'+(i+1),v])
-      const expected=bookings.map(([id,v])=>[id,v>t||(v===t&&o.rule==='inclusive')?0:o.fee])
-      return [{fixture:{bookings},expected}]
+      const trial=(key,bookings)=>({key,fixture:{bookings},
+        expected:bookings.map(([id,v])=>[id,v>t||(v===t&&o.rule==='inclusive')?0:o.fee])})
+      return [trial('base',[t+1,t,t-1,0].map((v,i)=>['B'+(i+1),v])),
+              trial('time',[['B5',t*2+17],['B6',Math.floor(t/2)],['B7',1],['B8',t+30]])]
     }
     const other=o.mode==='different'?'B':'A'
     const store=o.rule==='pickup'?other:'A'
@@ -82,7 +100,13 @@ const portableEngine=(()=>{
                  payments:[['P1',store,'00123',4000],['P2',store,'123',4000]]}
     const oracle=data=>data.orders.flatMap(order=>data.payments.filter(p=>p[1]===order[o.rule==='order'?1:2]&&p[2]===order[3]).map(p=>[order[0],p[0],p[3]]))
     const expected=o.pairs?[...o.pairs].flatMap((p,i)=>p==='0'?[]:[['O'+(i+1),'P'+p,4000]]):oracle(primary)
-    return [{fixture:primary,expected},{fixture:probe,expected:oracle(probe)}]
+    const amounts=[3200,4800],pickup=o.rule==='pickup'
+    const varied={orders:primary.orders,
+                  payments:primary.payments.map((row,i)=>[...row.slice(0,-1),amounts[pickup?1-i:i]])}
+    const alternate={orders:[['O3','C','D','00086',4000],['O4','D','C','791',4000]],
+                     payments:[['P3',pickup?'C':'D','791',4000],['P4',pickup?'D':'C','00086',4000]]}
+    const trial=(key,fixture)=>({key,fixture,expected:oracle(fixture)})
+    return [{key:'base',fixture:primary,expected},trial('number',probe),trial('amount',varied),trial('alternate',alternate)]
   }
   function suggested(o){
     if(o.pairs)return null
@@ -138,8 +162,8 @@ const portableEngine=(()=>{
     const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture))
     const [{fixture,expected}]=cases
     const actual=rows[0],diff=compare(expected,actual)
-    const probes=cases.slice(1).map((c,i)=>({diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
-    return {state:'review',fixture,expected,actual,diff,probes,allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
+    const probes=cases.slice(1).map((c,i)=>({...c,actual:rows[i+1],diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
+    return {state:'review',fixture,expected,actual,diff,probes,suiteVersion:2,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
   }
   async function api(route,body){
     if(route==='config')return sample

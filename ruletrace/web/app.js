@@ -60,7 +60,11 @@ function modal(h,body,actions=''){
  if(!D.open)D.showModal()
  D.scrollTop=0
 }
-function close(){D.close();D.replaceChildren()}
+function close(){
+ meetingText='';imported=[];activeIndex=-1
+ delete D.ruleOptions
+ D.close();D.replaceChildren()
+}
 function error(err){if(D.open&&$('#dialogError'))$('#dialogError').textContent=err.message;else toast(err.message)}
 function nav(){
  const links=keys=>keys.map(k=>`<button data-act="nav:${k}" class="${view===k?'active':''}" ${view===k?'aria-current="page"':''}>${I(pages[k][0])}${pages[k][1]}${k==='tests'&&saved.length?`<small>${saved.length}</small>`:''}</button>`).join('')
@@ -88,7 +92,7 @@ async function run(show=true){
  if(offline)M.inert=false
  res={...r,when:clock()}
  tab='all';segment='both'
- historyRows.unshift({time:res.when,opts:{...opts},ok:r.allMatch,msg:r.message,where:sqlOverride!=null?'入力SQL':offline?'見本SQL':'ファイル',diff:r.diff,probes:r.probes,sql:r.sql})
+ historyRows.unshift({time:res.when,opts:{...opts},ok:r.allMatch,msg:r.message,where:sqlOverride!=null?'入力SQL':offline?'見本SQL':'ファイル',diff:r.diff,probes:r.probes,skipped:r.skipped,sql:r.sql})
  historyRows=historyRows.slice(0,50)
  render()
  if(show)toast(r.message||'検証を実行しました')
@@ -127,7 +131,7 @@ function diagram(){
  const count=mismatch||r.diff.extra
  const charge=r.actual.reduce((v,row)=>v+row[2],0),expected=r.expected.reduce((v,row)=>v+row[2],0)
  const match=r.actual.length===r.expected.length&&charge===expected
- return `<section class="panel"><div class="bar"><div class="inline"><h2>データの対応関係</h2>${bad?badge(count+'件の差異','red','alarm'):badge('一致','green','check')}</div>
+ return `<section class="panel"><div class="bar"><div class="inline"><h2>データの対応関係</h2>${bad?badge('基本例で'+count+'件の差異','red','alarm'):badge('基本例')}</div>
  <div class="switch" role="group" aria-label="表示する線">${[['both','比較'],['actual','現行SQL'],['expected','期待値']].map(([key,l])=>`<button data-act="segment:${key}" class="${key===segment?'on':''}" aria-pressed="${key===segment}">${l}</button>`).join('')}</div></div>
  <div class="canvas"><div class="map">
  <div><div class="branchlabel">注文データ<small>orders</small></div>${f.orders.map(x=>node(x,'order')).join('')}</div>
@@ -136,7 +140,34 @@ function diagram(){
  ${bad&&segment!=='expected'&&cross?`<div class="xpoint">${I('close')}</div>`:''}</div>
  <div><div class="branchlabel">決済データ<small>payments</small></div>${f.payments.map(x=>node(x,'pay')).join('')}</div></div></div>
  <div class="spread foot"><div class="legend">${segment!=='actual'?'<span><i class="key expect"></i>期待する対応</span>':''}${segment!=='expected'?`<span><i class="key ${bad?'':'good'}"></i>現行SQLの対応</span>`:''}</div>
- <div class="summary ${match?'':'bad'}">${I(match?'check':'alarm')}${match?'件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
+ <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?'基本例の件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
+}
+const probeNames={base:'基本例',number:'同じ店舗で異なる注文番号',amount:'異なる決済金額',alternate:'別の店舗・番号と決済順',time:'期限から離れた時刻'}
+function probeSummary(p){
+ const d=p.diff
+ const changes=[
+  d.amount&&(p.key==='time'?'料率差 ':'金額差 ')+d.amount+'件',
+  d.missing&&'欠落 '+d.missing+'件',d.extra&&'余分 '+d.extra+'件',d.duplicates&&'重複 '+d.duplicates+'件'
+ ].filter(Boolean)
+ return `${probeNames[p.key]}　期待 ${p.expected.length}件 / 実際 ${p.rows}件${changes.length?'　'+changes.join('・'):''}`
+}
+function overall(r){
+ const failures=r.probes.filter(p=>!p.diff.ok),count=failures.length+Number(!r.diff.ok)
+ const total=1+r.probes.length
+ const label=count?`全${total}例中${count}例に差異`:`全${total}例で一致`
+ const detail=!r.diff.ok?'基本例の期待値とSQLの結果が異なります。':failures.length?
+  '追加検証で差異　'+probeSummary(failures[0]):'今回の架空データで比較しました。'
+ const skipped=r.skipped?.length?'　制約により未検証　'+r.skipped.map(k=>probeNames[k]).join('、'):''
+ return `<div class="overall ${count?'failed':r.skipped?.length?'partial':'matched'}">
+ <div role="status">${I(count?'alarm':r.skipped?.length?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
+ ${r.probes.length?button('probes','追加例を見る','arrow','quiet'):''}</div>`
+}
+function probeDetails(r){
+ const output=rows=>rows.length?rows.map(row=>esc(row.slice(0,-1).join(' → '))+'　'+(row.length===2?row[1]+'%':yen(row[2]))).join('<br>'):'該当なし'
+ return r.probes.map(p=>`<details class="probe" ${p.diff.ok?'':'open'}>
+ <summary>${badge(p.diff.ok?'一致':'差異',p.diff.ok?'':'red',p.diff.ok?'check':'alarm')}${esc(probeSummary(p))}</summary>
+ <div class="cols"><div><b>期待値</b><br>${output(p.expected)}</div><div><b>SQLの結果</b><br>${output(p.actual)}</div></div>
+ <details><summary>架空の入力データを見る</summary><pre>${esc(JSON.stringify(p.fixture,null,2))}</pre></details></details>`).join('')
 }
 function cases(){
  const r=res,rows=[]
@@ -155,9 +186,9 @@ function cases(){
    let who=isOrder()?`注文 ${esc(id)}`:mins==null?esc(id):mins===0?'予約時刻':Math.floor(mins/60)+'時間'+(mins%60?mins%60+'分':'')+'前'
    return `<tr><td><b>${who}</b></td><td>${format(expected)}</td><td class="${good?'':'em'}">${format(actual)}</td><td>${good?badge('一致','green','check'):badge(!actual?'欠落':!expected?'余分':'差異あり','red','alarm')}</td></tr>`
  })
- return `<section class="panel"><div class="bar"><h2>検証結果</h2><div class="actions">${button('inputs','入力データ','database','quiet')}${button('filter',tab==='all'?'差異のみ表示':'すべて表示','list','btn mini')}</div></div>
+ return `<section class="panel"><div class="bar"><h2>基本例の検証結果</h2><div class="actions">${button('inputs','入力データ','database','quiet')}${button('filter',tab==='all'?'差異のみ表示':'すべて表示','list','btn mini')}</div></div>
  ${body.length?table([isOrder()?'対象':'キャンセル時点','期待値','現行SQL','比較'],body):r.allMatch?'<div class="empty">差異はありません</div>':''}
- ${r.probes.map(p=>p.diff.ok?'':`<div class="body"><div class="error">追加検証で差異が見つかりました。同じ店舗で注文番号が 00123 と 123 のとき、期待は2件、現行SQLは ${p.rows} 件です。注文番号の条件を確認してください。</div></div>`).join('')}
+ ${r.probes.some(p=>!p.diff.ok)?`<div class="body"><h3>差異が出た追加例</h3>${probeDetails({probes:r.probes.filter(p=>!p.diff.ok)})}</div>`:''}
  </section>`
 }
 function board(){
@@ -165,7 +196,8 @@ function board(){
  M.innerHTML=`<div class="hgroup"><div><div class="heading"><h1>${title(opts)}</h1>${badge(picked?'条件を選択済み':'要確認',picked?'blue':'warn',picked?'check':'clock')}</div>
  <div class="meta">${I('database')}SQLite<span class="slash">/</span>${esc(sqlOverride==null?(offline?'見本SQL':cfg.targets[opts.kind].split('/').pop()):'入力SQL')}<span class="slash">/</span>${I('clock')}最終実行 ${r.when}</div></div>
  <div class="actions">${button('nav:sql',offline?'SQL を貼り付け':'SQL を確認','code') }${offline?button('handoff','GitHub Copilot に渡す','right','btn primary'):button('rerun','再検証','play','btn primary')}</div></div>
- <section class="meeting">${box('note')}<div class="text"><div class="kicker">会議の決定事項　·　${sources[opts.source]}${selectedNote?'　'+esc(selectedNote):''}</div><p>${esc(describe(opts))}</p></div>
+ ${r.diff?overall(r):''}
+ <section class="meeting">${box('note')}<div class="text"><div class="kicker">${picked?'選択した条件':'確認前の条件'}　·　${sources[opts.source]}${selectedNote?'　'+esc(selectedNote):''}</div><p>${esc(describe(opts))}</p></div>
  ${button('rules','条件を確認','edit','quiet')}</section>
  ${r.message?`<div class="panel status"><h3>${stateNames[r.state]||'未検証'}</h3><p>${esc(r.message)}</p></div>`:
  `${isOrder()?diagram():''}${cases()}`}
@@ -188,23 +220,24 @@ function importMeeting(){
 }
 async function extract(){
  const text=$('#notes').value.trim(),source=$('#source').value
- let data=offline?await api('meeting',{text,source}):null
- try{
-   const pre=offline?null:JSON.parse(text)
-   if(Array.isArray(pre?.suggestions)){
-    data={pending:0,suggestions:pre.suggestions.filter(x=>x&&['orders','cancel'].includes(x.kind)&&['order','pickup','inclusive','exclusive'].includes(x.rule)).map(x=>({kind:x.kind,rule:x.rule,hours:Number(x.hours)||24,fee:Number(x.fee)||50,source,conflict:!!x.conflict}))}
-   }
- }catch{}
- if(!data)data=await api('meeting',{text,source})
- if(!data.suggestions?.length)throw new Error(data.message||'対象の決定事項が見つかりません。注文店舗・受取店舗、またはキャンセルの時間と割合を含めてください。保留中の文は除外します。')
+ const form=$('#notes')
+ const data=await api('meeting',{text,source})
+ if(!form.isConnected)return
+ const reason=data.held?'否定・例外・複数の条件などを正確に表せないため保留しました。条件を省略せず、元の決定事項を確認してください。':''
+ if(!data.suggestions?.length)throw new Error(data.message||reason||'対象の決定事項が見つかりません。注文店舗・受取店舗、またはキャンセルの時間と割合を含めてください。保留中の文は除外します。')
  imported=data.suggestions
  meetingText=text
- modal('決定事項の候補',`<p>検証する条件を1件選んでください。既存の規則を自動で上書きしません。</p>
- ${data.pending?`<div class="info">未確定の記述や見出しを含む ${Number(data.pending)} 行を保留しました。</div>`:''}
+ const lines=data.structured?[]:text.split(/\r\n|[\n\r\u0085\u2028\u2029]/)
+ modal('決定事項の候補',`<p>原文と候補を照らし合わせ、検証する条件を1件選んでください。</p>
+ ${data.pending?`<div class="info">${Number(data.pending)} 行を保留しました。${reason||'未確定の記述や見出しが含まれます。'}</div>`:''}
  ${imported.map((o,i)=>{
    const old=saved.some(s=>{const before=s.options??s.opts;return before.kind===o.kind&&describe(before)!==describe(o)})
+   const original=lines[o.line-1]
+   const assumed=o.kind==='orders'&&original&&!/注文番号|order_no/i.test(original)
    return `<label class="option"><input type="radio" name="pick" value="${i}" ${i===0&&!o.conflict?'checked':''} ${!cfg.targets[o.kind]?'disabled':''}>
-    <span><b>${esc(describe(o))}</b><small>${esc(o.line?o.line+'行目　':'')}${!cfg.targets[o.kind]?'SQL未登録':o.conflict?'同じ会議に異なる条件があります':old?'保存済みルールと異なります':'未承認の候補'}</small></span></label>`
+    <span>${original?`<small class="original">原文　${esc(original)}</small>`:''}<b>候補　${esc(describe(o))}</b>
+    ${assumed?'<small class="assumption">注文番号も使う想定です。原文に明記がないため確認してください。</small>':''}
+    <small>${esc(o.line?o.line+'行目　':'')}${!cfg.targets[o.kind]?'SQL未登録':o.conflict?'同じ会議に異なる条件があります':old?'保存済みルールと異なります':'未承認の候補'}</small></span></label>`
  }).join('')}`,button('import','戻る')+button('choose','条件を確認','right','btn primary'))
 }
 function rules(o=opts){
@@ -216,10 +249,11 @@ function rules(o=opts){
  ${order?`<label class="field" for="mode">別店舗での受け取り</label><select id="mode">${[['any','可能'],['same','この状況は起こり得ない'],['different','必ず別店舗で受け取る'],['unconfirmed','未確認']].map(([k,v])=>`<option value="${k}" ${o.mode===k?'selected':''}>${v}</option>`).join('')}</select>
  <label class="field" for="cardinality">注文と決済の関係</label><select id="cardinality"><option value="1:1">注文1件につき決済1件</option><option value="1:N" ${o.cardinality==='1:N'?'selected':''}>分割決済を含む（要確認）</option></select>
  <details style="margin-top:16px" ${o.pairs?'open':''}><summary>どちらでもない場合</summary>
- <label class="option"><input id="manualPairs" type="checkbox" ${o.pairs?'checked':''}><span><b>この架空例で正しい組を指定する</b><small>同じ店舗の追加検証には上で選んだ規則を使います。</small></span></label>
+ <label class="option"><input id="manualPairs" type="checkbox" ${o.pairs?'checked':''}><span><b>この架空例で正しい組を指定する</b><small>追加例には上で選んだ規則を使います。</small></span></label>
  <div class="cols">${[0,1].map(i=>`<div><label class="field" for="pair${i}">注文 O${i+1}</label><select id="pair${i}">${['0','1','2'].map(v=>`<option value="${v}" ${o.pairs?.[i]===v?'selected':''}>${v==='0'?'対応なし':'決済 P'+v}</option>`).join('')}</select></div>`).join('')}</div></details>`:
  `<div class="cols"><div><label class="field" for="hrs">予約までの時間</label><input type="number" id="hrs" min="1" max="720" value="${Number(o.hours)}"></div><div><label class="field" for="fee">期限を過ぎた場合の料率（%）</label><input type="number" id="fee" min="1" max="100" value="${Number(o.fee)}"></div></div>`}
- <div class="info">条件を選んで架空データで比較します。会議で決まっていない場合は保留してください。</div>`,
+ <div class="info">条件を選んで架空データで比較します。会議で決まっていない場合は保留してください。
+ ${activeIndex>=0&&sqlOverride!=null?'<br>この会議を開くと、前の入力SQLを外し、'+(offline?'見本SQL':'登録済みのSQL')+'に戻します。':''}</div>`,
  button('hold','保留')+button('apply','この条件で比較','play','btn primary'))
  D.ruleOptions={...o}
 }
@@ -239,11 +273,10 @@ async function choose(hold){
  if(hold)opt.mode='unconfirmed'
  else if(opt.kind==='cancel')opt.mode='any'
  opt.origin='human'
- if((activeIndex>=0&&!offline)||opts.kind!==opt.kind)sqlOverride=null
+ if(activeIndex>=0||opts.kind!==opt.kind)sqlOverride=null
  opts=opt;view='board';picked=!hold&&opt.mode!=='unconfirmed'
  selectedNote=opt.line?esc(opt.line)+'行目':''
- activeIndex=-1;meetingText='';imported=[]
- close();await run(false)
+ close();window.scrollTo(0,0);await run(false)
 }
 function inputs(){
  if(!res.fixture)return toast('比較できるデータがありません。')
@@ -285,7 +318,7 @@ function listing(){
  M.innerHTML=`<div class="hgroup"><div><h1>${pages[view][1]}</h1><p class="meta">${tests?'保存した条件で、現在のSQLファイルを再検証します。':'このタブで実行した直近50件。再読み込みすると消去されます。'}</p></div></div>
  <div class="panel">${list.map((item,i)=>`<div class="item">
  <div class="inline">${box(tests?'tests':'clock')}<div><b>${esc(tests?item.name:title(item.opts))}</b><small>${esc(describe(item.opts))}</small><small>${esc(item.time)} · ${esc(tests?item.target:item.where)}</small></div></div>
- <div class="actions">${tests?badge(item.picked?'下書き':'保留','warn'):badge(item.msg?'未検証':item.ok?'一致':'差異あり',item.msg?'':item.ok?'green':'red')}
+ <div class="actions">${tests?badge(item.picked?'下書き':'保留','warn'):item.ok&&item.skipped?.length?badge('一部未検証','warn'):badge(item.msg?'未検証':item.ok?'一致':'差異あり',item.msg?'':item.ok?'green':'red')}
  ${tests?button('load:'+i,'再検証','play','btn mini')+square('delete:'+i,'trash','テストを削除'):button('detail:'+i,'詳細','arrow','btn mini')}</div></div>`).join('')||`<div class="empty">${box('tests')}<b>まだテストがありません</b>${button('nav:board','検証ボードへ','board')}</div>`}</div>`
 }
 function editor(){
@@ -318,7 +351,8 @@ function copilot(){
 async function action(act){
  const [cmd,n]=act.split(':')
  if(offline&&portableUI.actions[cmd])return portableUI.actions[cmd](n)
- if(cmd==='close'){close();meetingText='';imported=[];activeIndex=-1;return}
+ if(cmd==='close')return close()
+ if(cmd==='probes')return modal('追加検証の結果',`<p>選んだ条件を使い、別の架空データで同じSQLを試しました。</p>${probeDetails(res)}`,button('close','閉じる'))
  if(cmd==='menu')return document.body.classList.toggle('open')
  if(cmd==='nav'){document.body.classList.remove('open');view=n;render();window.scrollTo(0,0);return}
  if(cmd==='segment'){segment=n;board();return}
@@ -360,8 +394,8 @@ async function action(act){
  if(cmd==='detail'){
   const t=historyRows[n]
   return modal('実行履歴の詳細',`<h3>${esc(describe(t.opts))}</h3>
-  <div class="info">${esc(t.msg||`欠落 ${t.diff?.missing} 件　余分 ${t.diff?.extra} 件　重複 ${t.diff?.duplicates} 件　金額・料率差 ${t.diff?.amount} 件`)}</div>
-  ${t.probes?.some(p=>!p.diff.ok)?'<p>同じ店舗で注文番号が異なる例に差異があります。</p>':''}<pre>${esc(t.sql)}</pre>`,button('close','閉じる'))
+  <div class="info">${esc(t.msg||`基本例　欠落 ${t.diff?.missing} 件　余分 ${t.diff?.extra} 件　重複 ${t.diff?.duplicates} 件　金額・料率差 ${t.diff?.amount} 件`)}</div>
+  ${t.probes?probeDetails(t):''}${t.skipped?.length?'<p>未検証　'+esc(t.skipped.map(k=>probeNames[k]).join('、'))+'</p>':''}<pre>${esc(t.sql)}</pre>`,button('close','閉じる'))
  }
  if(cmd==='use'){$('#editor').value=res.suggested;$('#editor').focus();return}
  if(cmd==='reload-sql'){sqlOverride=null;if(await run(false)&&res.message&&$('#sqlError'))$('#sqlError').textContent=res.message;return}
@@ -390,7 +424,7 @@ document.addEventListener('click',async e=>{
  el.disabled=true
  try{await action(act)}catch(ex){error(ex)}finally{el.disabled=false}
 })
-D.addEventListener('cancel',()=>{meetingText='';imported=[];activeIndex=-1})
+D.addEventListener('cancel',e=>{e.preventDefault();close()})
 async function boot(){
  cfg=await api('config')
  if(!cfg.targets)throw new Error(cfg.message||'検証対象を読み込めません。')

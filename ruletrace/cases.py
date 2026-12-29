@@ -4,10 +4,11 @@ import json
 import re
 import sqlite3
 import time
+from copy import deepcopy
 from pathlib import Path
 
 from . import VERSION, Problem
-from .engine import BOOK, DEFAULT, ROLES, alternatives, compare, examples, execute, statement, validate_schema
+from .engine import BOOK, DEFAULT, ROLES, alternatives, compare, examples, execute, statement, validate_schema, violations
 from .meeting import ORIGINS
 
 RULES={"orders":("order","pickup"), "cancel":("inclusive","exclusive")}
@@ -123,6 +124,49 @@ def query_for(case,rule=None):
     o=case["options"]
     return statement(o["kind"],rule or o["rule"],case["tables"],o["hours"],o["fee"])
 
+def runtime_probes(case):
+    """Derive reproducible checks without rewriting a format-1 approval or its digest."""
+    opts=case["options"]
+    if opts["kind"]=="cancel":
+        t=opts["hours"]*60
+        return [("time",{"bookings":[["B5",t*2+17],["B6",t//2],["B7",1],["B8",t+30]]})], []
+    schema,base=case["tables"],case["fixture"]
+    checks=[("number",p["fixture"]) for p in case["probes"]]
+    skipped=[] if checks else ["number"]
+    # Preserve the order-payment mapping, including the pickup-store permutation.
+    links=oracle(opts,base)
+    cash=base["payments"][0][-1]
+    for amounts in ((3200,4800),(cash,cash+1),(cash-1,cash)):
+        if min(amounts)<0 or max(amounts)>10**15:
+            continue
+        varied=deepcopy(base)
+        by_order=dict(zip((r[0] for r in base["orders"]),amounts))
+        by_payment={pid:by_order[oid] for oid,pid,_ in links}
+        for payment in varied["payments"]:
+            payment[-1]=by_payment.get(payment[0],cash)
+        # Prefer to distinguish the payment amount from the order amount.
+        # A confirmed reference may require the amounts to move together.
+        if any(violations(schema,varied)):
+            for order in varied["orders"]:
+                order[-1]=by_order[order[0]]
+        if len(set(by_payment.values()))==2 and not any(violations(schema,varied)):
+            checks.append(("amount",varied))
+            break
+    else:
+        skipped.append("amount")
+    stores=("C","D") if opts["rule"]=="order" else ("D","C")
+    alternate={"orders":[["O3","C","D","00086",cash],["O4","D","C","791",cash]],
+               "payments":[["P3",stores[1],"791",cash],["P4",stores[0],"00086",cash]]}
+    if any(violations(schema,alternate)):
+        skipped.append("alternate")
+    else:
+        checks.append(("alternate",alternate))
+    return checks,skipped
+
+def visible_rows(data,actual):
+    allowed={r[0] for rows in data.values() for r in rows}
+    return [[v if v in allowed else "?" for v in r[:-1]]+[r[-1]] for r in actual]
+
 def assess(case, sql, confirmed=False):
     if "reason" in case:
         raise Problem(case["reason"],"same")
@@ -144,16 +188,17 @@ def assess(case, sql, confirmed=False):
         raise Problem("既知の誤りを検出できません。期待値と制約を見直してください。")
     diff=compare(expected,actual)
     probe_results=[]
-    for probe in case["probes"]:
-        got=execute(schema,probe["fixture"],sql,kind)
-        probe_results.append({"diff":compare(probe["expected"],got),"rows":len(got)})
+    checks,skipped=runtime_probes(case)
+    for key,fixture in checks:
+        wanted=oracle(opts,fixture)
+        got=execute(schema,fixture,sql,kind)
+        probe_results.append(dict(key=key,fixture=fixture,expected=wanted,actual=visible_rows(fixture,got),
+                                  diff=compare(wanted,got),rows=len(got)))
     ok=diff["ok"] and all(p["diff"]["ok"] for p in probe_results)
     active=confirmed and opts["mode"]!="unconfirmed"
     state=("pass" if ok else "fail") if active else "review"
-    allowed={r[0] for rows in data.values() for r in rows}
-    visible=[[v if v in allowed else "?" for v in r[:-1]]+[r[-1]] for r in actual]
-    return dict(state=state,rule=summary(opts),actual=visible,expected=expected,fixture=data,diff=diff,
-                probes=probe_results,allMatch=ok,
+    return dict(state=state,rule=summary(opts),actual=visible_rows(data,actual),expected=expected,fixture=data,diff=diff,
+                probes=probe_results,allMatch=ok,suiteVersion=2,skipped=skipped,
                 catchesWrong=True,version=VERSION,sqlite=sqlite3.sqlite_version,db=opts["db"],
                 engine="SQLite",scope="承認テスト" if active else "候補の比較",origin=opts["origin"],
                 limits={"rowsPerTable":2 if kind=="orders" else 4,"searchSeconds":0.5},
@@ -172,7 +217,7 @@ def inspect(case,sql):
         r["mutations"]=[]
         for k,s in variants[:20]:
             try:
-                tested=[case]+case["probes"]
+                tested=[case]+r["probes"]
                 changed=any(not compare(t["expected"],execute(case["tables"],t["fixture"],s))["ok"] for t in tested)
                 r["mutations"].append({"method":k,"detected":changed})
             except Problem:

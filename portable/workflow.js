@@ -17,13 +17,14 @@ const portableUI=(()=>{
       !res.diff?'作業中のコードを確認し、下記の条件を検証できる SQL 案を提示してください。':
       res.allMatch?'下記の条件の回帰テスト案と、追加で確認すべき例を1件提示してください。':
       '作業中の該当コードが次の条件を満たすか調べ、修正案を提示してください。'
-    const conditions=order&&o.pairs?describe(o)+'。同一店舗の追加例では'+describe({...o,pairs:null}):describe(o)
+    const conditions=order&&o.pairs?describe(o)+'。追加例では'+describe({...o,pairs:null}):describe(o)
     const context=sqlOverride==null?'見本SQLの比較です。実際のコードに不具合があるかは未確認です。':
       !res.diff?'貼り付けたSQLは未検証です。':res.allMatch?'貼り付けたSQLは架空例で一致しました。':'貼り付けたSQLは架空例と一致しませんでした。'
-    const facts=portableEngine.casesFor(o).map(({fixture,expected},i)=>{
+    const facts=portableEngine.casesFor(o).map(({key,fixture,expected},i)=>{
       const d=i===0?res.diff:res.probes?.[i-1]?.diff
-      const findings=d?`\n比較結果　欠落 ${d.missing}、余分 ${d.extra}、重複 ${d.duplicates}、金額・料率差 ${d.amount}`:''
-      return '架空例 '+(i+1)+'\n'+JSON.stringify(fixture)+'\n期待する行 '+JSON.stringify(expected)+findings
+      const rows=i===0?res.actual?.length:res.probes?.[i-1]?.rows
+      const findings=d?`\n比較結果　期待 ${expected.length}件 / 実際 ${rows}件　欠落 ${d.missing}、余分 ${d.extra}、重複 ${d.duplicates}、金額・料率差 ${d.amount}`:''
+      return '架空例 '+(i+1)+'　'+probeNames[key]+'\n'+JSON.stringify(fixture)+'\n期待する行 '+JSON.stringify(expected)+findings
     })
     return [request,'条件　'+conditions,context,schema,...facts,
       'ファイル変更や外部送信は行わず、回答に SQLite 用の読み取り専用 SELECT 1文を sql コードブロック1つで含めてください。コメント、入れ子、WITH、実データ、IDの決め打ちは使わないでください。'].join('\n\n')

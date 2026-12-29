@@ -5,11 +5,14 @@ import re
 import unicodedata
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from . import Problem
 
 LIMIT = 250_000
 ORIGINS = ("manual", "workiq", "graph", "sample")
+PATTERNS = {key: re.compile(value, re.I) for key, value in json.loads(
+    (Path(__file__).parent/"samples"/"meeting-patterns.json").read_text("utf-8")).items()}
 
 def _text(obj, depth=0):
     if depth > 12:
@@ -32,49 +35,94 @@ def _text(obj, depth=0):
 def parse(text, source="manual"):
     if not isinstance(text, str) or not text.strip() or len(text)>LIMIT or source not in ORIGINS:
         raise Problem("要約を1〜250,000文字で入力してください。")
+    results, pending, held, uncertain = [], 0, 0, False
+    conflicts=set()
+    structured=False
     if re.match(r'^\s*(?:\{|\[\s*[\[\{\"\]])',text):
+        structured=True
         try:
             obj = json.loads(text)
-            text = "\n".join(_text(obj))
         except (ValueError, RecursionError):
             raise Problem("JSONを読み取れません。要約のテキストでも取り込めます。") from None
+        if isinstance(obj,dict) and isinstance(obj.get("suggestions"),list):
+            pending,held=obj.get("pending",0),obj.get("held",0)
+            if any(type(n)!=int or not 0<=n<=LIMIT for n in (pending,held)):
+                raise Problem("保留件数を確認してください。")
+            pending=max(pending,held)
+            for item in obj["suggestions"]:
+                if not isinstance(item,dict):
+                    raise Problem("候補の形式を確認してください。")
+                kind,rule=item.get("kind"),item.get("rule")
+                candidate=dict(kind=kind,rule=rule)
+                if kind=="cancel" and rule in ("inclusive","exclusive"):
+                    h,f=item.get("hours"),item.get("fee")
+                    if not (type(h)==int and type(f)==int and 1<=h<=720 and 1<=f<=100):
+                        raise Problem("キャンセル期限と料率を確認してください。")
+                    candidate.update(hours=h,fee=f)
+                elif kind!="orders" or rule not in ("order","pickup"):
+                    raise Problem("検証の種類と条件を確認してください。")
+                if item.get("conflict") is True:
+                    conflicts.add(kind)
+                results.append(candidate)
+            text=""
+        else:
+            text = "\n".join(_text(obj))
     text = unicodedata.normalize("NFKC", text)
-    results, pending, uncertain = [], 0, False
+    previous=None
     for i, line in enumerate(text.splitlines(),1):
         line = re.sub(r"[*`]", "", line).strip().lstrip("-•# [【").strip()
         if not line:
             continue
         if re.match(r"^[#*\s]*(決定事項|決定済み|確定|合意事項|Decision)",line,re.I):
             uncertain = False
+            previous=None
         if re.match(r"^[#*\s]*(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)",line,re.I):
             uncertain = True
-        if uncertain or re.search(r"未定|未確定|検討|次回|保留|要確認|見送り|廃止|未決|疑問|提案|暫定|予定|確認する|しない|禁止|[?]",line):
-            pending += 1
+        if uncertain:
+            pending+=1
+            previous=None
             continue
-        if re.search("決済|照合|突合|紐付|ひも付|照らし|結合|採番|支払|payment",line,re.I):
+        order=PATTERNS["order"].search(line)
+        cancel=PATTERNS["cancel"].search(line)
+        compact=re.sub(r"\s","",line)
+        h=PATTERNS["deadline"].search(compact)
+        fee=PATTERNS["fee"].search(line)
+        unsupported=cancel and (not h or not fee or compact.count("時間前")!=1 or line.count("%")!=1
+                                or not 1<=int(h[1])<=720 or not 1<=int(fee[1])<=100)
+        order_detail=order or PATTERNS["orderDetail"].search(line)
+        cancel_detail=cancel or PATTERNS["cancelDetail"].search(line)
+        if PATTERNS["qualifier"].search(line) or unsupported or ("%" in line and not cancel):
+            related=previous and ((results[-1]["kind"]=="orders" and order_detail) or
+                                   (results[-1]["kind"]=="cancel" and cancel_detail))
+            if previous and (related or (not order_detail and not cancel_detail and PATTERNS["continuation"].search(line))):
+                results=[r for r in results if r.get("line")!=previous]
+                pending+=1
+                held+=1
+            previous=None
+            held+=1
+            pending+=1
+            continue
+        if PATTERNS["pending"].search(line):
+            pending+=1
+            previous=None
+            continue
+        start=len(results)
+        if order:
             for key, pat in [("order",r"注文(?:した|時の)?店(?:舗)?|購入店舗|受注店舗|order_store"),
                              ("pickup",r"受(?:け)?取(?:り)?店(?:舗)?|pickup_store")]:
                 if re.search(pat,line,re.I):
                     results.append(dict(kind="orders",rule=key,line=i))
-        if re.search(r"キャンセル|取消|無料|cancel",line,re.I):
-            h = re.search(r"([0-9]{1,3})\s*時間前",line)
-            fee = re.search(r"([0-9]{1,3})\s*%",line)
-            if h and fee and 0<int(h[1])<=720 and 0<int(fee[1])<=100:
-                after = re.sub(r"\s", "", line[h.end():])
-                if re.match(r"(?:まで|以前|以上前)(?:は|なら|のキャンセルは)?無料",after):
-                    rule="inclusive"
-                elif re.match(r"より前(?:は|なら|のキャンセルは)?無料",after):
-                    rule="exclusive"
-                else:
-                    pending+=1
-                    continue
-                results.append(dict(kind="cancel",rule=rule,hours=int(h[1]),fee=int(fee[1]),line=i))
+        if cancel:
+            rule="exclusive" if h[2]=="より前" else "inclusive"
+            results.append(dict(kind="cancel",rule=rule,hours=int(h[1]),fee=int(fee[1]),line=i))
+        previous=i if len(results)>start else None
     unique = {(r["kind"],r["rule"],r.get("hours"),r.get("fee")):r for r in results}
     result = list(unique.values())
+    counts={k:sum(item["kind"]==k for item in result) for k in ("orders","cancel")}
     for item in result:
-        item["conflict"] = sum(r["kind"]==item["kind"] for r in result)>1
+        item["conflict"] = counts[item["kind"]]>1 or item["kind"] in conflicts
         item["source"] = source
-    return {"suggestions":result[:30], "pending":pending, "state":"review"}
+    return {"suggestions":result[:30], "pending":pending, "held":held, "structured":structured, "state":"review"}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):

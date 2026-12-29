@@ -31,6 +31,36 @@ RULE=json.loads((ROOT/"examples"/"order.rule.json").read_text("utf-8"))
 CANARY="SECRET_NOT_FOR_OUTPUT_115"
 
 class MeetingTests(unittest.TestCase):
+    def test_qualifiers_are_not_silently_dropped(self):
+        for note in [
+            "決済の照合には受取店舗を使わない。",
+            "決済の照合に受取店舗は不使用。",
+            "決済は注文店舗で照合。\n法人のみ受取店舗で照合。",
+            "決済は注文店舗だけで照合する。注文番号は使わない。",
+            "決済は注文店舗で照合。\n注文番号を使用しません。",
+            "決済は受取店舗を使わずに注文店舗で照合。",
+            "予約の24時間前まで無料、以降50%。ただし特別会員は常に無料。",
+            "予約の24時間前まで無料、以降50%。\nただし特別会員は常に無料。",
+            "予約の24時間前まで無料、以降50%。\n法人会員は常に無料。",
+            "予約の24時間前まで無料、以降50%。\n当日は100%。",
+            "予約の24時間前まで無料、12時間前まで50%、以降100%。",
+        ]:
+            with self.subTest(note=note):
+                result=parse(note+" "+CANARY)
+                self.assertEqual(result["suggestions"],[])
+                self.assertGreater(result["held"],0)
+                self.assertNotIn(CANARY,encode(result))
+        kept=parse("決済は注文店舗で照合。\n予約の24時間前まで無料、以降50%。\nただし会員は無料。")
+        self.assertEqual([x["rule"] for x in kept["suggestions"]],["order"])
+
+    def test_import_retains_review_flags(self):
+        record={"suggestions":[{"kind":"orders","rule":"order","conflict":True}],"pending":4,"held":2}
+        result=parse(encode(record))
+        self.assertTrue(result["suggestions"][0]["conflict"])
+        self.assertEqual((result["pending"],result["held"]),(4,2))
+        for invalid in (True,-1,"2"):
+            self.assertEqual(safe_result(parse,encode(dict(record,held=invalid)))["state"],"unknown")
+
     def test_source_and_pending(self):
         result=parse((SAMPLES/"meeting.txt").read_text("utf-8")+CANARY,"workiq")
         self.assertEqual([x["rule"] for x in result["suggestions"]],["order","inclusive"])
@@ -114,6 +144,36 @@ class EngineTests(unittest.TestCase):
         self.assertIn("replace",{k for k,s in alternatives(WRONG,DEFAULT) if "o.order_store" in s})
         self.assertTrue(all(m["detected"] for m in inspect(self.c,RIGHT)["mutations"]))
 
+    def test_new_runtime_cases_and_saved_format(self):
+        for mode in ("any","different"):
+            for rule in ("order","pickup"):
+                c=make({"rule":rule,"mode":mode},"q.sql")
+                before=encode(c)
+                sql=query_for(c)
+                result=assess(c,sql,True)
+                self.assertEqual(result["state"],"pass")
+                self.assertEqual(result["probes"],assess(c,sql,True)["probes"])
+                self.assertEqual(encode(c),before)
+                self.assertEqual([p["key"] for p in result["probes"]],["number","amount","alternate"])
+                for p in result["probes"]:
+                    self.assertFalse(any(violations(c["tables"],p["fixture"])))
+                    if mode=="different":
+                        self.assertTrue(all(o[1]!=o[2] for o in p["fixture"]["orders"]))
+                fixed=assess(c,(RIGHT if rule=="order" else WRONG).replace("p.amount","4000"),True)
+                self.assertEqual(fixed["state"],"fail")
+                self.assertTrue(fixed["diff"]["ok"] and fixed["probes"][0]["diff"]["ok"])
+                amount=fixed["probes"][1]
+                self.assertEqual([r[-1] for r in amount["expected"]],[3200,4800])
+                self.assertEqual(amount["diff"]["amount"],2)
+                wrong_source=(RIGHT if rule=="order" else WRONG).replace("p.amount","o.order_amount")
+                self.assertEqual(assess(c,wrong_source,True)["state"],"fail")
+        c=make({"kind":"cancel","rule":"inclusive"},"q.sql")
+        limited="SELECT booking_id, CASE WHEN minutes_left=1440 OR minutes_left=1441 THEN 0 ELSE 50 END FROM bookings"
+        result=assess(c,limited,True)
+        self.assertTrue(result["diff"]["ok"])
+        self.assertEqual(result["state"],"fail")
+        self.assertEqual(result["probes"][0]["key"],"time")
+
     def test_constraints_and_hold(self):
         schema=deepcopy(DEFAULT)
         def constraint(kind,cols,**kw):
@@ -126,7 +186,27 @@ class EngineTests(unittest.TestCase):
             c=make({"rule":rule},"q.sql",schema)
             for t in [c]+c["probes"]:
                 self.assertFalse(any(violations(schema,t["fixture"])))
-            self.assertEqual(assess(c,query_for(c),True)["state"],"pass")
+            result=assess(c,query_for(c),True)
+            self.assertEqual(result["state"],"pass")
+            for p in result["probes"]:
+                self.assertFalse(any(violations(schema,p["fixture"])))
+            varied=next(p for p in result["probes"] if p["key"]=="amount")
+            self.assertEqual(len({r[-1] for r in varied["expected"]}),2)
+        locked=deepcopy(schema)
+        locked["constraints"][-2]["max"]=300
+        c=make({},"q.sql",locked)
+        self.assertNotIn("amount",assess(c,query_for(c),True)["skipped"])
+        self.assertEqual(assess(c,RIGHT.replace("p.amount","300"),True)["state"],"fail")
+        locked["constraints"].append(dict(kind="range",table="payments",cols=["amount"],min=300,max=300,
+                                          source="human",confirmed=True))
+        c=make({},"q.sql",locked)
+        self.assertIn("amount",assess(c,query_for(c),True)["skipped"])
+        linked=deepcopy(DEFAULT)
+        linked["constraints"].append(dict(kind="reference",table="orders",cols=["order_amount"],to="payments",
+                                          keys=["amount"],source="human",confirmed=True))
+        c=make({},"q.sql",linked)
+        probe=next(p for p in assess(c,RIGHT,True)["probes"] if p["key"]=="amount")
+        self.assertFalse(any(violations(linked,probe["fixture"])))
         constraint("equal",["order_store","pickup_store"])
         self.assertEqual(inspect(make({},"q.sql",schema),RIGHT)["state"],"same")
         schema["constraints"][-1].update(confirmed=False,source="copilot")

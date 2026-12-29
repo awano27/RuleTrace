@@ -131,6 +131,22 @@ textarea.code{min-height:185px;background:#14223d;color:#e5ecff;padding:18px;lin
 @media(max-width:960px){#rail{transform:translateX(-102%);transition:transform .2s;width:236px}body.open #rail{transform:none}body.open #shade{position:fixed;inset:0;background:#13244959;z-index:19}#stage{margin-left:0}.menu{display:flex}.hgroup{flex-wrap:wrap}.nav button,.lower button{font-size:14px}}
 @media(max-width:730px){main{padding:20px 16px}.connection,.divider,.crumb .proj,.crumb .chev,.desk{display:none}#top{height:57px;padding:0 12px;gap:4px}.btn{height:35px;padding:0 11px;font-size:12px}.actions{gap:7px}h1{font-size:22px}.hgroup{margin-bottom:16px;gap:12px}.meeting{padding:14px;gap:10px;align-items:flex-start;flex-wrap:wrap}.meeting p{font-size:13px}.meeting .iconbox{width:32px;height:32px}.meeting .quiet{height:30px}.bar,.foot{padding:13px 15px;flex-wrap:wrap;min-height:auto}.map{grid-template-columns:1fr .54fr 1fr}.node .iconbox{display:none}.node{padding:7px 10px}.node .line1{font-size:14px}.node .line2{font-size:10px;white-space:normal;line-height:1.4}.canvas{padding:19px 12px}.branchlabel{font-size:12px}.branchlabel small{display:none}.legend{gap:14px}.summary{font-size:12px}.btn .i{width:15px;height:15px}.meta{font-size:11px}.switch button{padding:4px 9px}.panel .bar h2{font-size:15px}.item{padding:14px;flex-wrap:wrap}.body{padding:16px}.bottom-note{flex-wrap:wrap}.cols{grid-template-columns:1fr;gap:0}.panel,.meeting{margin-bottom:16px}th,td{padding:11px 12px}.heading{gap:8px}.testbar{padding-inline:14px;gap:14px}.node .line1 b{font-size:12px}}
 @media(max-width:475px){.node .line1{display:block;font-size:12px;line-height:1.35}.node .line1 b{display:block;font-size:12px}.node .line2{font-size:10px}.map{grid-template-columns:minmax(0,1fr) 65px minmax(0,1fr)}.canvas{padding-inline:10px}.meeting .quiet{margin-left:auto}.node{padding:7px}.xpoint{width:22px;height:22px}.bar .actions{flex-wrap:wrap}.tab{font-size:12px}.hgroup>.actions{flex-wrap:wrap}.bottom-note .btn{margin-left:0}.dfoot{padding:14px}.panel .bar .inline{flex-wrap:wrap}}
+.overall,.overall [role=status]{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.overall{justify-content:space-between;padding:10px 16px;margin-bottom:15px;border:1px solid;border-radius:12px}
+.overall [role=status]{flex:1 1 420px;min-width:0}.overall strong{font-size:15px}.overall span{font-size:13px}
+.overall.failed{color:#a22139;background:#fff1f3;border-color:#f4cbd2}
+.overall.matched{color:#06674f;background:#eafaf5;border-color:#bfe9df}
+.overall.partial{color:#7f5113;background:#fff6e1;border-color:#f2d99d}
+.overall button{color:inherit;height:30px}.overall button:hover{background:#ffffffb0}
+.panel .summary.neutral,.panel .summary.neutral b,.summary.neutral .i{color:var(--muted)}
+.probe{padding:14px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.probe .cols{margin:12px 0;line-height:1.9;font-variant-numeric:tabular-nums}
+.probe summary{cursor:pointer;color:var(--deep)}.probe .chip{margin-right:9px}
+.probe[open]>summary{color:var(--ink)}
+.probe pre{max-height:240px;overflow:auto}
+.option .original{margin:0 0 6px;overflow-wrap:anywhere;color:var(--muted);white-space:pre-wrap}
+.option .assumption{color:#8a5008}
+@media(max-width:730px){.overall{padding:12px 14px;gap:4px}.overall [role=status]{gap:4px 9px}.overall button{margin-left:auto}.probe .cols{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .quick{background:#f3f6ff;border:1px solid #dfe6fc;padding:15px 16px;border-radius:12px}
@@ -227,7 +243,7 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></template>
-<script type="application/json" id="sample">{"version": "0.2.0", "workspace": "portable", "targets": {"orders": "ruletrace/samples/orders.sql", "cancel": "ruletrace/samples/cancel.sql"}, "sql": {"orders": "SELECT o.order_id, p.payment_id, p.amount\nFROM orders o\nJOIN payments p\n  ON p.pay_store = o.pickup_store\n AND p.ref_no = o.order_no;\n", "cancel": "SELECT booking_id,\n       CASE WHEN minutes_left > 1440 THEN 0 ELSE 50 END AS fee_rate\nFROM bookings;\n"}, "meeting": "決定事項\n注文番号は店舗ごとに採番する。決済は注文店舗と注文番号で照合する。\n別店舗での受け取りを許可する。\nキャンセルは予約日時の24時間前まで無料、それ以降は50%のキャンセル料とする。\n保留事項\n予約日時を過ぎた場合の扱いは次回確認する。\n", "prompt": "この会議で明確に決まった仕様だけを抜き出してください。人名、顧客名、会議名、URL、社内の識別子、発言原文は含めないでください。\n該当する条件を1行ずつ書き、次の書式を使ってください。例の値を補わず、会議の実際の条件を使ってください。\n\n決済は注文店舗と注文番号で照合する。\n決済は受取店舗と注文番号で照合する。\n予約の○時間前まで無料。それ以降のキャンセル料は○%。\n予約の○時間前より前は無料。それ以降のキャンセル料は○%。\n\nちょうど期限に無料なら「まで」、有料なら「より前は」とします。未決・不明な条件には「保留」とだけ書き、矛盾する決定があれば両方の行を出してください。該当する決定がなければ「該当なし」とだけ書いてください。\n"}</script>
+<script type="application/json" id="sample">{"version": "0.2.1", "workspace": "portable", "patterns": {"pending": "未定|未確定|検討|次回|保留|要確認|見送り|廃止|未決|疑問|提案|暫定|予定|確認する|不明|[?]", "qualifier": "ない|なく|なかっ|ません|ずに|せず|使わず|用いず|含めず|除[くきい外]|例外|ただし|但し|けれど|以外|のみ|だけ|限定|場合|会員|特別|特例|不可|使うな|無効|禁止|不要|不使用|非使用|未使用|不採用|対象外|やめる|異なる|別途|一部|できぬ|分割決済", "continuation": "^(?:[※・:】\\]\\s]*)?(?:ただし|但し|例外|なお|特例|特別|注文番号|決済番号|会員)|を除[くきい外]|は対象外", "orderDetail": "注文店舗|受け?取り?店舗|注文番号|order_no|order_store|pickup_store", "cancelDetail": "予約|有料|料率|%", "order": "決済|照合|突合|紐付|ひも付|照らし|結合|支払|payment", "cancel": "キャンセル|取消|無料|cancel", "deadline": "(?\u003c![0-9.\\-])([0-9]{1,3})時間前(まで|以前|より前)(?:は|なら|のキャンセルは)?無料", "fee": "(?\u003c![0-9.\\-])([0-9]{1,3})\\s*%"}, "targets": {"orders": "ruletrace/samples/orders.sql", "cancel": "ruletrace/samples/cancel.sql"}, "sql": {"orders": "SELECT o.order_id, p.payment_id, p.amount\nFROM orders o\nJOIN payments p\n  ON p.pay_store = o.pickup_store\n AND p.ref_no = o.order_no;\n", "cancel": "SELECT booking_id,\n       CASE WHEN minutes_left > 1440 THEN 0 ELSE 50 END AS fee_rate\nFROM bookings;\n"}, "meeting": "決定事項\n注文番号は店舗ごとに採番する。決済は注文店舗と注文番号で照合する。\n別店舗での受け取りを許可する。\nキャンセルは予約日時の24時間前まで無料、それ以降は50%のキャンセル料とする。\n保留事項\n予約日時を過ぎた場合の扱いは次回確認する。\n", "prompt": "この会議で明確に決まった仕様だけを抜き出してください。人名、顧客名、会議名、URL、社内の識別子、発言原文は含めないでください。\n以下の書式で全条件を正確に表せる場合に限り、1行ずつ書いてください。例の値を補わず、会議の実際の条件を使ってください。\n否定や例外、会員別の条件、複数の料率、注文番号を使うか不明な決定は、条件全体を「保留」としてください。例外を省いたり、否定から逆の条件を推測したりしないでください。\n\n決済は注文店舗と注文番号で照合する。\n決済は受取店舗と注文番号で照合する。\n予約の○時間前まで無料。それ以降のキャンセル料は○%。\n予約の○時間前より前は無料。それ以降のキャンセル料は○%。\n\nちょうど期限に無料なら「まで」、有料なら「より前は」とします。未決・不明な条件には「保留」とだけ書き、矛盾する決定があれば両方の行を出してください。該当する決定がなければ「該当なし」とだけ書いてください。\n"}</script>
 <script type="text/plain" id="runner">
 // We are modularizing this manually because the current modularize setting in Emscripten has some issues:
 // https://github.com/kripken/emscripten/issues/5820
@@ -534,15 +550,14 @@ const portableEngine=(()=>{
     }
     return out
   }
+  const patterns=Object.fromEntries(Object.entries(sample.patterns).map(([k,v])=>[k,new RegExp(v,'i')]))
   function notes(text,source){
     if(!text.trim()||text.length>250000)throw Error('要約は1〜250,000文字で入力してください。')
-    const result=new Map()
-    let pending=0,hold=false
-    function add(x){
-      const o=options({...x,source})
-      result.set([o.kind,o.rule,o.hours,o.fee].join('/'),{...o,line:x.line})
-    }
+    let candidates=[],pending=0,held=0,hold=false,structured=false,previous=0
+    const conflicts=new Set()
+    const add=x=>candidates.push({...options({...x,source}),line:x.line})
     if(/^\s*(?:\{|\[\s*[\[{"\]])/.test(text)){
+      structured=true
       let doc
       try{doc=JSON.parse(text)}catch{throw Error('JSON を読み取れません。決定事項をテキストで貼り付けてください。')}
       const lines=[]
@@ -556,9 +571,15 @@ const portableEngine=(()=>{
         }
       }
       if(Array.isArray(doc?.suggestions)){
+        held=doc.held??0
+        pending=doc.pending??0
+        if(!num(held,0,250000)||!num(pending,0,250000))throw Error('保留件数を確認してください。')
+        pending=Math.max(held,pending)
         for(const x of doc.suggestions){
+          if(!x||typeof x!=='object')throw Error('候補の形式を確認してください。')
           if(x.kind==='cancel'&&(!num(x.hours,1,720)||!num(x.fee,1,100)))throw Error('キャンセル期限と料率を確認してください。')
-          add({kind:x.kind,rule:x.rule,hours:x.hours,fee:x.fee})
+          if(x.conflict===true)conflicts.add(x.kind)
+          add({kind:x.kind,rule:x.rule,hours:x.kind==='cancel'?x.hours:24,fee:x.kind==='cancel'?x.fee:50})
         }
       }else walk(doc,0)
       text=lines.join('\n')
@@ -567,30 +588,43 @@ const portableEngine=(()=>{
       const line=i+1
       s=s.replace(/[*`]/g,'').replace(/^[-•# \[【\s]+/,'').trim()
       if(!s)return
-      if(/^(決定事項|決定済み|確定|合意事項|Decision)/i.test(s))hold=false
+      if(/^(決定事項|決定済み|確定|合意事項|Decision)/i.test(s)){hold=false;previous=0}
       if(/^(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)/i.test(s))hold=true
-      if(hold||/未定|未確定|検討|次回|保留|要確認|見送り|廃止|未決|疑問|提案|暫定|予定|確認する|しない|禁止|不明|ではない|[?]/.test(s)){pending++;return}
-      if(/決済|照合|突合|紐付|ひも付|結合|支払|payment/i.test(s)){
+      if(hold){pending++;previous=0;return}
+      const cancel=patterns.cancel.test(s),compact=s.replace(/\s/g,'')
+      const h=compact.match(patterns.deadline),f=s.match(patterns.fee)
+      const unsupported=cancel&&(!h||!f||compact.split('時間前').length!==2||s.split('%').length!==2||!num(+h[1],1,720)||!num(+f[1],1,100))
+      const order=patterns.order.test(s)
+      const orderDetail=order||patterns.orderDetail.test(s),cancelDetail=cancel||patterns.cancelDetail.test(s)
+      if(patterns.qualifier.test(s)||unsupported||(!cancel&&s.includes('%'))){
+        const related=previous&&(candidates.at(-1).kind==='orders'?orderDetail:cancelDetail)
+        if(previous&&(related||(!orderDetail&&!cancelDetail&&patterns.continuation.test(s)))){
+          candidates=candidates.filter(x=>x.line!==previous)
+          pending++;held++
+        }
+        previous=0;pending++;held++;return
+      }
+      if(patterns.pending.test(s)){pending++;previous=0;return}
+      const start=candidates.length
+      if(order){
         if(/注文(?:した|時の)?店(?:舗)?|購入店舗|受注店舗|order_store/i.test(s))add({kind:'orders',rule:'order',line})
         if(/受け?取り?店(?:舗)?|pickup_store/i.test(s))add({kind:'orders',rule:'pickup',line})
       }
-      if(/キャンセル|取消|無料|cancel/i.test(s)){
-        const h=s.replace(/\s/g,'').match(/(?<![0-9.])(\d{1,3})時間前(まで|以前|より前)(?:は|なら|のキャンセルは)?無料/)
-        const f=[...s.matchAll(/(?<![0-9.])(\d{1,3})\s*%/g)]
-        if(!h||f.length!==1||!num(+h[1],1,720)||!num(+f[0][1],1,100)){pending++;return}
-        add({kind:'cancel',rule:h[2]==='より前'?'exclusive':'inclusive',hours:+h[1],fee:+f[0][1],line})
-      }
+      if(cancel)add({kind:'cancel',rule:h[2]==='より前'?'exclusive':'inclusive',hours:+h[1],fee:+f[1],line})
+      previous=candidates.length>start?line:0
     })
+    const result=new Map(candidates.map(o=>[[o.kind,o.rule,o.hours,o.fee].join('/'),o]))
     const counts={orders:0,cancel:0}
     for(const x of result.values())counts[x.kind]++
-    return {pending,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1}))}
+    return {pending,held,structured,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1||conflicts.has(x.kind)}))}
   }
   function casesFor(o){
     if(o.kind==='cancel'){
       const t=o.hours*60
-      const bookings=[t+1,t,t-1,0].map((v,i)=>['B'+(i+1),v])
-      const expected=bookings.map(([id,v])=>[id,v>t||(v===t&&o.rule==='inclusive')?0:o.fee])
-      return [{fixture:{bookings},expected}]
+      const trial=(key,bookings)=>({key,fixture:{bookings},
+        expected:bookings.map(([id,v])=>[id,v>t||(v===t&&o.rule==='inclusive')?0:o.fee])})
+      return [trial('base',[t+1,t,t-1,0].map((v,i)=>['B'+(i+1),v])),
+              trial('time',[['B5',t*2+17],['B6',Math.floor(t/2)],['B7',1],['B8',t+30]])]
     }
     const other=o.mode==='different'?'B':'A'
     const store=o.rule==='pickup'?other:'A'
@@ -600,7 +634,13 @@ const portableEngine=(()=>{
                  payments:[['P1',store,'00123',4000],['P2',store,'123',4000]]}
     const oracle=data=>data.orders.flatMap(order=>data.payments.filter(p=>p[1]===order[o.rule==='order'?1:2]&&p[2]===order[3]).map(p=>[order[0],p[0],p[3]]))
     const expected=o.pairs?[...o.pairs].flatMap((p,i)=>p==='0'?[]:[['O'+(i+1),'P'+p,4000]]):oracle(primary)
-    return [{fixture:primary,expected},{fixture:probe,expected:oracle(probe)}]
+    const amounts=[3200,4800],pickup=o.rule==='pickup'
+    const varied={orders:primary.orders,
+                  payments:primary.payments.map((row,i)=>[...row.slice(0,-1),amounts[pickup?1-i:i]])}
+    const alternate={orders:[['O3','C','D','00086',4000],['O4','D','C','791',4000]],
+                     payments:[['P3',pickup?'C':'D','791',4000],['P4',pickup?'D':'C','00086',4000]]}
+    const trial=(key,fixture)=>({key,fixture,expected:oracle(fixture)})
+    return [{key:'base',fixture:primary,expected},trial('number',probe),trial('amount',varied),trial('alternate',alternate)]
   }
   function suggested(o){
     if(o.pairs)return null
@@ -656,8 +696,8 @@ const portableEngine=(()=>{
     const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture))
     const [{fixture,expected}]=cases
     const actual=rows[0],diff=compare(expected,actual)
-    const probes=cases.slice(1).map((c,i)=>({diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
-    return {state:'review',fixture,expected,actual,diff,probes,allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
+    const probes=cases.slice(1).map((c,i)=>({...c,actual:rows[i+1],diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
+    return {state:'review',fixture,expected,actual,diff,probes,suiteVersion:2,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
   }
   async function api(route,body){
     if(route==='config')return sample
@@ -688,13 +728,14 @@ const portableUI=(()=>{
       !res.diff?'作業中のコードを確認し、下記の条件を検証できる SQL 案を提示してください。':
       res.allMatch?'下記の条件の回帰テスト案と、追加で確認すべき例を1件提示してください。':
       '作業中の該当コードが次の条件を満たすか調べ、修正案を提示してください。'
-    const conditions=order&&o.pairs?describe(o)+'。同一店舗の追加例では'+describe({...o,pairs:null}):describe(o)
+    const conditions=order&&o.pairs?describe(o)+'。追加例では'+describe({...o,pairs:null}):describe(o)
     const context=sqlOverride==null?'見本SQLの比較です。実際のコードに不具合があるかは未確認です。':
       !res.diff?'貼り付けたSQLは未検証です。':res.allMatch?'貼り付けたSQLは架空例で一致しました。':'貼り付けたSQLは架空例と一致しませんでした。'
-    const facts=portableEngine.casesFor(o).map(({fixture,expected},i)=>{
+    const facts=portableEngine.casesFor(o).map(({key,fixture,expected},i)=>{
       const d=i===0?res.diff:res.probes?.[i-1]?.diff
-      const findings=d?`\n比較結果　欠落 ${d.missing}、余分 ${d.extra}、重複 ${d.duplicates}、金額・料率差 ${d.amount}`:''
-      return '架空例 '+(i+1)+'\n'+JSON.stringify(fixture)+'\n期待する行 '+JSON.stringify(expected)+findings
+      const rows=i===0?res.actual?.length:res.probes?.[i-1]?.rows
+      const findings=d?`\n比較結果　期待 ${expected.length}件 / 実際 ${rows}件　欠落 ${d.missing}、余分 ${d.extra}、重複 ${d.duplicates}、金額・料率差 ${d.amount}`:''
+      return '架空例 '+(i+1)+'　'+probeNames[key]+'\n'+JSON.stringify(fixture)+'\n期待する行 '+JSON.stringify(expected)+findings
     })
     return [request,'条件　'+conditions,context,schema,...facts,
       'ファイル変更や外部送信は行わず、回答に SQLite 用の読み取り専用 SELECT 1文を sql コードブロック1つで含めてください。コメント、入れ子、WITH、実データ、IDの決め打ちは使わないでください。'].join('\n\n')
@@ -913,7 +954,11 @@ function modal(h,body,actions=''){
  if(!D.open)D.showModal()
  D.scrollTop=0
 }
-function close(){D.close();D.replaceChildren()}
+function close(){
+ meetingText='';imported=[];activeIndex=-1
+ delete D.ruleOptions
+ D.close();D.replaceChildren()
+}
 function error(err){if(D.open&&$('#dialogError'))$('#dialogError').textContent=err.message;else toast(err.message)}
 function nav(){
  const links=keys=>keys.map(k=>`<button data-act="nav:${k}" class="${view===k?'active':''}" ${view===k?'aria-current="page"':''}>${I(pages[k][0])}${pages[k][1]}${k==='tests'&&saved.length?`<small>${saved.length}</small>`:''}</button>`).join('')
@@ -941,7 +986,7 @@ async function run(show=true){
  if(offline)M.inert=false
  res={...r,when:clock()}
  tab='all';segment='both'
- historyRows.unshift({time:res.when,opts:{...opts},ok:r.allMatch,msg:r.message,where:sqlOverride!=null?'入力SQL':offline?'見本SQL':'ファイル',diff:r.diff,probes:r.probes,sql:r.sql})
+ historyRows.unshift({time:res.when,opts:{...opts},ok:r.allMatch,msg:r.message,where:sqlOverride!=null?'入力SQL':offline?'見本SQL':'ファイル',diff:r.diff,probes:r.probes,skipped:r.skipped,sql:r.sql})
  historyRows=historyRows.slice(0,50)
  render()
  if(show)toast(r.message||'検証を実行しました')
@@ -980,7 +1025,7 @@ function diagram(){
  const count=mismatch||r.diff.extra
  const charge=r.actual.reduce((v,row)=>v+row[2],0),expected=r.expected.reduce((v,row)=>v+row[2],0)
  const match=r.actual.length===r.expected.length&&charge===expected
- return `<section class="panel"><div class="bar"><div class="inline"><h2>データの対応関係</h2>${bad?badge(count+'件の差異','red','alarm'):badge('一致','green','check')}</div>
+ return `<section class="panel"><div class="bar"><div class="inline"><h2>データの対応関係</h2>${bad?badge('基本例で'+count+'件の差異','red','alarm'):badge('基本例')}</div>
  <div class="switch" role="group" aria-label="表示する線">${[['both','比較'],['actual','現行SQL'],['expected','期待値']].map(([key,l])=>`<button data-act="segment:${key}" class="${key===segment?'on':''}" aria-pressed="${key===segment}">${l}</button>`).join('')}</div></div>
  <div class="canvas"><div class="map">
  <div><div class="branchlabel">注文データ<small>orders</small></div>${f.orders.map(x=>node(x,'order')).join('')}</div>
@@ -989,7 +1034,34 @@ function diagram(){
  ${bad&&segment!=='expected'&&cross?`<div class="xpoint">${I('close')}</div>`:''}</div>
  <div><div class="branchlabel">決済データ<small>payments</small></div>${f.payments.map(x=>node(x,'pay')).join('')}</div></div></div>
  <div class="spread foot"><div class="legend">${segment!=='actual'?'<span><i class="key expect"></i>期待する対応</span>':''}${segment!=='expected'?`<span><i class="key ${bad?'':'good'}"></i>現行SQLの対応</span>`:''}</div>
- <div class="summary ${match?'':'bad'}">${I(match?'check':'alarm')}${match?'件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
+ <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?'基本例の件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
+}
+const probeNames={base:'基本例',number:'同じ店舗で異なる注文番号',amount:'異なる決済金額',alternate:'別の店舗・番号と決済順',time:'期限から離れた時刻'}
+function probeSummary(p){
+ const d=p.diff
+ const changes=[
+  d.amount&&(p.key==='time'?'料率差 ':'金額差 ')+d.amount+'件',
+  d.missing&&'欠落 '+d.missing+'件',d.extra&&'余分 '+d.extra+'件',d.duplicates&&'重複 '+d.duplicates+'件'
+ ].filter(Boolean)
+ return `${probeNames[p.key]}　期待 ${p.expected.length}件 / 実際 ${p.rows}件${changes.length?'　'+changes.join('・'):''}`
+}
+function overall(r){
+ const failures=r.probes.filter(p=>!p.diff.ok),count=failures.length+Number(!r.diff.ok)
+ const total=1+r.probes.length
+ const label=count?`全${total}例中${count}例に差異`:`全${total}例で一致`
+ const detail=!r.diff.ok?'基本例の期待値とSQLの結果が異なります。':failures.length?
+  '追加検証で差異　'+probeSummary(failures[0]):'今回の架空データで比較しました。'
+ const skipped=r.skipped?.length?'　制約により未検証　'+r.skipped.map(k=>probeNames[k]).join('、'):''
+ return `<div class="overall ${count?'failed':r.skipped?.length?'partial':'matched'}">
+ <div role="status">${I(count?'alarm':r.skipped?.length?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
+ ${r.probes.length?button('probes','追加例を見る','arrow','quiet'):''}</div>`
+}
+function probeDetails(r){
+ const output=rows=>rows.length?rows.map(row=>esc(row.slice(0,-1).join(' → '))+'　'+(row.length===2?row[1]+'%':yen(row[2]))).join('<br>'):'該当なし'
+ return r.probes.map(p=>`<details class="probe" ${p.diff.ok?'':'open'}>
+ <summary>${badge(p.diff.ok?'一致':'差異',p.diff.ok?'':'red',p.diff.ok?'check':'alarm')}${esc(probeSummary(p))}</summary>
+ <div class="cols"><div><b>期待値</b><br>${output(p.expected)}</div><div><b>SQLの結果</b><br>${output(p.actual)}</div></div>
+ <details><summary>架空の入力データを見る</summary><pre>${esc(JSON.stringify(p.fixture,null,2))}</pre></details></details>`).join('')
 }
 function cases(){
  const r=res,rows=[]
@@ -1008,9 +1080,9 @@ function cases(){
    let who=isOrder()?`注文 ${esc(id)}`:mins==null?esc(id):mins===0?'予約時刻':Math.floor(mins/60)+'時間'+(mins%60?mins%60+'分':'')+'前'
    return `<tr><td><b>${who}</b></td><td>${format(expected)}</td><td class="${good?'':'em'}">${format(actual)}</td><td>${good?badge('一致','green','check'):badge(!actual?'欠落':!expected?'余分':'差異あり','red','alarm')}</td></tr>`
  })
- return `<section class="panel"><div class="bar"><h2>検証結果</h2><div class="actions">${button('inputs','入力データ','database','quiet')}${button('filter',tab==='all'?'差異のみ表示':'すべて表示','list','btn mini')}</div></div>
+ return `<section class="panel"><div class="bar"><h2>基本例の検証結果</h2><div class="actions">${button('inputs','入力データ','database','quiet')}${button('filter',tab==='all'?'差異のみ表示':'すべて表示','list','btn mini')}</div></div>
  ${body.length?table([isOrder()?'対象':'キャンセル時点','期待値','現行SQL','比較'],body):r.allMatch?'<div class="empty">差異はありません</div>':''}
- ${r.probes.map(p=>p.diff.ok?'':`<div class="body"><div class="error">追加検証で差異が見つかりました。同じ店舗で注文番号が 00123 と 123 のとき、期待は2件、現行SQLは ${p.rows} 件です。注文番号の条件を確認してください。</div></div>`).join('')}
+ ${r.probes.some(p=>!p.diff.ok)?`<div class="body"><h3>差異が出た追加例</h3>${probeDetails({probes:r.probes.filter(p=>!p.diff.ok)})}</div>`:''}
  </section>`
 }
 function board(){
@@ -1018,7 +1090,8 @@ function board(){
  M.innerHTML=`<div class="hgroup"><div><div class="heading"><h1>${title(opts)}</h1>${badge(picked?'条件を選択済み':'要確認',picked?'blue':'warn',picked?'check':'clock')}</div>
  <div class="meta">${I('database')}SQLite<span class="slash">/</span>${esc(sqlOverride==null?(offline?'見本SQL':cfg.targets[opts.kind].split('/').pop()):'入力SQL')}<span class="slash">/</span>${I('clock')}最終実行 ${r.when}</div></div>
  <div class="actions">${button('nav:sql',offline?'SQL を貼り付け':'SQL を確認','code') }${offline?button('handoff','GitHub Copilot に渡す','right','btn primary'):button('rerun','再検証','play','btn primary')}</div></div>
- <section class="meeting">${box('note')}<div class="text"><div class="kicker">会議の決定事項　·　${sources[opts.source]}${selectedNote?'　'+esc(selectedNote):''}</div><p>${esc(describe(opts))}</p></div>
+ ${r.diff?overall(r):''}
+ <section class="meeting">${box('note')}<div class="text"><div class="kicker">${picked?'選択した条件':'確認前の条件'}　·　${sources[opts.source]}${selectedNote?'　'+esc(selectedNote):''}</div><p>${esc(describe(opts))}</p></div>
  ${button('rules','条件を確認','edit','quiet')}</section>
  ${r.message?`<div class="panel status"><h3>${stateNames[r.state]||'未検証'}</h3><p>${esc(r.message)}</p></div>`:
  `${isOrder()?diagram():''}${cases()}`}
@@ -1041,23 +1114,24 @@ function importMeeting(){
 }
 async function extract(){
  const text=$('#notes').value.trim(),source=$('#source').value
- let data=offline?await api('meeting',{text,source}):null
- try{
-   const pre=offline?null:JSON.parse(text)
-   if(Array.isArray(pre?.suggestions)){
-    data={pending:0,suggestions:pre.suggestions.filter(x=>x&&['orders','cancel'].includes(x.kind)&&['order','pickup','inclusive','exclusive'].includes(x.rule)).map(x=>({kind:x.kind,rule:x.rule,hours:Number(x.hours)||24,fee:Number(x.fee)||50,source,conflict:!!x.conflict}))}
-   }
- }catch{}
- if(!data)data=await api('meeting',{text,source})
- if(!data.suggestions?.length)throw new Error(data.message||'対象の決定事項が見つかりません。注文店舗・受取店舗、またはキャンセルの時間と割合を含めてください。保留中の文は除外します。')
+ const form=$('#notes')
+ const data=await api('meeting',{text,source})
+ if(!form.isConnected)return
+ const reason=data.held?'否定・例外・複数の条件などを正確に表せないため保留しました。条件を省略せず、元の決定事項を確認してください。':''
+ if(!data.suggestions?.length)throw new Error(data.message||reason||'対象の決定事項が見つかりません。注文店舗・受取店舗、またはキャンセルの時間と割合を含めてください。保留中の文は除外します。')
  imported=data.suggestions
  meetingText=text
- modal('決定事項の候補',`<p>検証する条件を1件選んでください。既存の規則を自動で上書きしません。</p>
- ${data.pending?`<div class="info">未確定の記述や見出しを含む ${Number(data.pending)} 行を保留しました。</div>`:''}
+ const lines=data.structured?[]:text.split(/\r\n|[\n\r\u0085\u2028\u2029]/)
+ modal('決定事項の候補',`<p>原文と候補を照らし合わせ、検証する条件を1件選んでください。</p>
+ ${data.pending?`<div class="info">${Number(data.pending)} 行を保留しました。${reason||'未確定の記述や見出しが含まれます。'}</div>`:''}
  ${imported.map((o,i)=>{
    const old=saved.some(s=>{const before=s.options??s.opts;return before.kind===o.kind&&describe(before)!==describe(o)})
+   const original=lines[o.line-1]
+   const assumed=o.kind==='orders'&&original&&!/注文番号|order_no/i.test(original)
    return `<label class="option"><input type="radio" name="pick" value="${i}" ${i===0&&!o.conflict?'checked':''} ${!cfg.targets[o.kind]?'disabled':''}>
-    <span><b>${esc(describe(o))}</b><small>${esc(o.line?o.line+'行目　':'')}${!cfg.targets[o.kind]?'SQL未登録':o.conflict?'同じ会議に異なる条件があります':old?'保存済みルールと異なります':'未承認の候補'}</small></span></label>`
+    <span>${original?`<small class="original">原文　${esc(original)}</small>`:''}<b>候補　${esc(describe(o))}</b>
+    ${assumed?'<small class="assumption">注文番号も使う想定です。原文に明記がないため確認してください。</small>':''}
+    <small>${esc(o.line?o.line+'行目　':'')}${!cfg.targets[o.kind]?'SQL未登録':o.conflict?'同じ会議に異なる条件があります':old?'保存済みルールと異なります':'未承認の候補'}</small></span></label>`
  }).join('')}`,button('import','戻る')+button('choose','条件を確認','right','btn primary'))
 }
 function rules(o=opts){
@@ -1069,10 +1143,11 @@ function rules(o=opts){
  ${order?`<label class="field" for="mode">別店舗での受け取り</label><select id="mode">${[['any','可能'],['same','この状況は起こり得ない'],['different','必ず別店舗で受け取る'],['unconfirmed','未確認']].map(([k,v])=>`<option value="${k}" ${o.mode===k?'selected':''}>${v}</option>`).join('')}</select>
  <label class="field" for="cardinality">注文と決済の関係</label><select id="cardinality"><option value="1:1">注文1件につき決済1件</option><option value="1:N" ${o.cardinality==='1:N'?'selected':''}>分割決済を含む（要確認）</option></select>
  <details style="margin-top:16px" ${o.pairs?'open':''}><summary>どちらでもない場合</summary>
- <label class="option"><input id="manualPairs" type="checkbox" ${o.pairs?'checked':''}><span><b>この架空例で正しい組を指定する</b><small>同じ店舗の追加検証には上で選んだ規則を使います。</small></span></label>
+ <label class="option"><input id="manualPairs" type="checkbox" ${o.pairs?'checked':''}><span><b>この架空例で正しい組を指定する</b><small>追加例には上で選んだ規則を使います。</small></span></label>
  <div class="cols">${[0,1].map(i=>`<div><label class="field" for="pair${i}">注文 O${i+1}</label><select id="pair${i}">${['0','1','2'].map(v=>`<option value="${v}" ${o.pairs?.[i]===v?'selected':''}>${v==='0'?'対応なし':'決済 P'+v}</option>`).join('')}</select></div>`).join('')}</div></details>`:
  `<div class="cols"><div><label class="field" for="hrs">予約までの時間</label><input type="number" id="hrs" min="1" max="720" value="${Number(o.hours)}"></div><div><label class="field" for="fee">期限を過ぎた場合の料率（%）</label><input type="number" id="fee" min="1" max="100" value="${Number(o.fee)}"></div></div>`}
- <div class="info">条件を選んで架空データで比較します。会議で決まっていない場合は保留してください。</div>`,
+ <div class="info">条件を選んで架空データで比較します。会議で決まっていない場合は保留してください。
+ ${activeIndex>=0&&sqlOverride!=null?'<br>この会議を開くと、前の入力SQLを外し、'+(offline?'見本SQL':'登録済みのSQL')+'に戻します。':''}</div>`,
  button('hold','保留')+button('apply','この条件で比較','play','btn primary'))
  D.ruleOptions={...o}
 }
@@ -1092,11 +1167,10 @@ async function choose(hold){
  if(hold)opt.mode='unconfirmed'
  else if(opt.kind==='cancel')opt.mode='any'
  opt.origin='human'
- if((activeIndex>=0&&!offline)||opts.kind!==opt.kind)sqlOverride=null
+ if(activeIndex>=0||opts.kind!==opt.kind)sqlOverride=null
  opts=opt;view='board';picked=!hold&&opt.mode!=='unconfirmed'
  selectedNote=opt.line?esc(opt.line)+'行目':''
- activeIndex=-1;meetingText='';imported=[]
- close();await run(false)
+ close();window.scrollTo(0,0);await run(false)
 }
 function inputs(){
  if(!res.fixture)return toast('比較できるデータがありません。')
@@ -1138,7 +1212,7 @@ function listing(){
  M.innerHTML=`<div class="hgroup"><div><h1>${pages[view][1]}</h1><p class="meta">${tests?'保存した条件で、現在のSQLファイルを再検証します。':'このタブで実行した直近50件。再読み込みすると消去されます。'}</p></div></div>
  <div class="panel">${list.map((item,i)=>`<div class="item">
  <div class="inline">${box(tests?'tests':'clock')}<div><b>${esc(tests?item.name:title(item.opts))}</b><small>${esc(describe(item.opts))}</small><small>${esc(item.time)} · ${esc(tests?item.target:item.where)}</small></div></div>
- <div class="actions">${tests?badge(item.picked?'下書き':'保留','warn'):badge(item.msg?'未検証':item.ok?'一致':'差異あり',item.msg?'':item.ok?'green':'red')}
+ <div class="actions">${tests?badge(item.picked?'下書き':'保留','warn'):item.ok&&item.skipped?.length?badge('一部未検証','warn'):badge(item.msg?'未検証':item.ok?'一致':'差異あり',item.msg?'':item.ok?'green':'red')}
  ${tests?button('load:'+i,'再検証','play','btn mini')+square('delete:'+i,'trash','テストを削除'):button('detail:'+i,'詳細','arrow','btn mini')}</div></div>`).join('')||`<div class="empty">${box('tests')}<b>まだテストがありません</b>${button('nav:board','検証ボードへ','board')}</div>`}</div>`
 }
 function editor(){
@@ -1171,7 +1245,8 @@ function copilot(){
 async function action(act){
  const [cmd,n]=act.split(':')
  if(offline&&portableUI.actions[cmd])return portableUI.actions[cmd](n)
- if(cmd==='close'){close();meetingText='';imported=[];activeIndex=-1;return}
+ if(cmd==='close')return close()
+ if(cmd==='probes')return modal('追加検証の結果',`<p>選んだ条件を使い、別の架空データで同じSQLを試しました。</p>${probeDetails(res)}`,button('close','閉じる'))
  if(cmd==='menu')return document.body.classList.toggle('open')
  if(cmd==='nav'){document.body.classList.remove('open');view=n;render();window.scrollTo(0,0);return}
  if(cmd==='segment'){segment=n;board();return}
@@ -1213,8 +1288,8 @@ async function action(act){
  if(cmd==='detail'){
   const t=historyRows[n]
   return modal('実行履歴の詳細',`<h3>${esc(describe(t.opts))}</h3>
-  <div class="info">${esc(t.msg||`欠落 ${t.diff?.missing} 件　余分 ${t.diff?.extra} 件　重複 ${t.diff?.duplicates} 件　金額・料率差 ${t.diff?.amount} 件`)}</div>
-  ${t.probes?.some(p=>!p.diff.ok)?'<p>同じ店舗で注文番号が異なる例に差異があります。</p>':''}<pre>${esc(t.sql)}</pre>`,button('close','閉じる'))
+  <div class="info">${esc(t.msg||`基本例　欠落 ${t.diff?.missing} 件　余分 ${t.diff?.extra} 件　重複 ${t.diff?.duplicates} 件　金額・料率差 ${t.diff?.amount} 件`)}</div>
+  ${t.probes?probeDetails(t):''}${t.skipped?.length?'<p>未検証　'+esc(t.skipped.map(k=>probeNames[k]).join('、'))+'</p>':''}<pre>${esc(t.sql)}</pre>`,button('close','閉じる'))
  }
  if(cmd==='use'){$('#editor').value=res.suggested;$('#editor').focus();return}
  if(cmd==='reload-sql'){sqlOverride=null;if(await run(false)&&res.message&&$('#sqlError'))$('#sqlError').textContent=res.message;return}
@@ -1243,7 +1318,7 @@ document.addEventListener('click',async e=>{
  el.disabled=true
  try{await action(act)}catch(ex){error(ex)}finally{el.disabled=false}
 })
-D.addEventListener('cancel',()=>{meetingText='';imported=[];activeIndex=-1})
+D.addEventListener('cancel',e=>{e.preventDefault();close()})
 async function boot(){
  cfg=await api('config')
  if(!cfg.targets)throw new Error(cfg.message||'検証対象を読み込めません。')

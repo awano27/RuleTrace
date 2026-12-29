@@ -78,7 +78,7 @@ def confirm(root,args):
         opts.pop("pairs",None)
         opts["rule"]=keys[int(choice)-1]
     elif choice=="3" and manual:
-        print("この架空例だけに適用します。同一店舗の追加検証には元の規則を使用します。")
+        print("指定した組は基本例だけに適用します。すべての追加例には元の規則を使います。")
         pairs=input("O1 と O2 の順に、各々 1=P1、2=P2、0=対応なし の2桁で指定 > ").strip()
         if not pairs:
             raise Problem("未確定です。","review")
