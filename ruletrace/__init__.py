@@ -1,5 +1,5 @@
 """RuleTrace — local meeting decision checks."""
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 STATES = {"pass": 0, "fail": 1, "review": 2, "unknown": 3, "same": 4}
 
 class Problem(ValueError):

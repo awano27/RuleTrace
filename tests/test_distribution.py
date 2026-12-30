@@ -1,0 +1,61 @@
+"""Check local documentation and executable examples without contacting external services."""
+import json
+from pathlib import Path
+import re
+import unittest
+
+from ruletrace.cases import make, assess
+from ruletrace.custom import report
+from ruletrace.meeting import parse
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DistributionTests(unittest.TestCase):
+    def test_guide_links_and_examples(self):
+        build = (ROOT / "portable" / "build.py").read_text("utf-8")
+        version = re.search(r'^VERSION="([0-9.]+)"$', build, re.M)[1]
+        examples = []
+        for name in ["README.md", "README.en.md", "docs/python.md", "portable/README.md"]:
+            path = ROOT / name
+            source = path.read_text("utf-8")
+            for link in re.findall(r"\]\(([^)]+)\)", source):
+                if link.startswith("http://"):
+                    self.assertEqual(link, "http://127.0.0.1:8765/")
+                    continue
+                if link.startswith(("#", "https://")):
+                    continue
+                destination = (path.parent / link.split("#")[0]).resolve()
+                self.assertTrue(destination.is_relative_to(ROOT) and destination.exists(), link)
+            if name.startswith("README"):
+                for asset in ("RuleTrace.html", f"RuleTrace-Portable-v{version}.zip",
+                              f"RuleTrace-Company-Check-v{version}.zip"):
+                    self.assertIn(f"/releases/download/v{version}/{asset}", source)
+                examples.append(re.findall(r"\x60\x60\x60sql\n([\s\S]+?)\n\x60\x60\x60", source))
+        self.assertEqual(examples[0], examples[1])
+        self.assertEqual(len(examples[0]), 1)
+        result = assess(make({}, "q.sql"), examples[0][0])
+        self.assertTrue(result["diff"]["ok"])
+        self.assertEqual(len(result["probes"]), 9)
+        self.assertEqual([p["point"]["value"] for p in result["probes"] if not p["diff"]["ok"]], [1739])
+
+    def test_workplace_examples(self):
+        kit = json.loads((ROOT / "portable" / "kit.json").read_text("utf-8"))
+        for language in ["ja","en"]:
+            record = parse(kit[language]["summary"])
+            self.assertEqual(len(record["suggestions"]), 1)
+            candidate = record["suggestions"][0]
+            self.assertEqual((candidate["rule"], candidate["hours"], candidate["fee"]), ("inclusive", 48, 25))
+            self.assertIn(kit["wrong"], kit[language]["github"])
+        case = make(dict(kind="cancel",rule="inclusive",hours=48,fee=25), "q.sql")
+        self.assertFalse(assess(case,kit["wrong"])["allMatch"])
+        self.assertTrue(assess(case,kit["fixed"])["allMatch"])
+
+    def test_cli_examples_hide_details(self):
+        for name in ["member", "shipping"]:
+            doc = json.loads((ROOT / "examples" / (name + ".json")).read_text("utf-8"))
+            sql = (ROOT / "examples" / (name + ".sql")).read_text("utf-8")
+            good = report(doc, sql)
+            self.assertEqual(good,dict(state="pass",cases=3,failed=[],partial=False))
+            bad = report(doc, sql.replace(">=",">"))
+            self.assertEqual(bad,dict(state="fail",cases=3,failed=[2],partial=False))

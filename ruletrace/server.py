@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import webbrowser
 
-from . import VERSION, Problem
+from . import VERSION, Problem, custom, boundaries
 from .cases import clean, draft, inspect, make, read_subject, safe_result
 from .meeting import parse
 from .engine import DEFAULT
@@ -16,6 +16,9 @@ from .engine import DEFAULT
 WEB=Path(__file__).with_name("web")
 ASSETS={"/":("index.html","text/html"),"/ui.css":("ui.css","text/css"),
         "/app.js":("app.js","application/javascript"),"/mark.svg":("mark.svg","image/svg+xml")}
+ASSETS["/tools.css"]=("tools.css","text/css")
+for script in ("english","locale","predicates","custom","lab"):
+    ASSETS["/"+script+".js"]=(script+".js","application/javascript")
 TARGETS={"orders":"ruletrace/samples/orders.sql", "cancel":"ruletrace/samples/cancel.sql"}
 
 class LocalServer(ThreadingHTTPServer):
@@ -29,9 +32,11 @@ class LocalServer(ThreadingHTTPServer):
 
 def api(app,route,data):
     if route=="/api/config":
-        return dict(version=VERSION,targets=app.targets,workspace=app.workspace,customSchema=bool(app.schema and app.schema!=DEFAULT),
+        return dict(version=VERSION,custom=custom.POLICY,boundaries=boundaries.LIMITS,targets=app.targets,workspace=app.workspace,customSchema=bool(app.schema and app.schema!=DEFAULT),
                     meeting=(WEB.parent/"samples"/"meeting.txt").read_text("utf-8"),
                     sql={k:read_subject(app.root,v) for k,v in app.targets.items()})
+    if route=="/api/custom":
+        return custom.inspect(data.get("record"),data.get("sql"))
     if route=="/api/meeting":
         return parse(data.get("text",""),data.get("source","manual"))
     opts=clean(data.get("options",{}))

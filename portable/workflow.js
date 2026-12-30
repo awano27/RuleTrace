@@ -1,47 +1,47 @@
 // UI for an isolated local file. Do not read the clipboard, auto-submit or persist inputs.
 const portableUI=(()=>{
-  const kindLabel=()=>isOrder()?'注文と決済':'キャンセル判定'
-  const m365=()=>cfg.prompt
+  const kindLabel=()=>isOrder()?T('注文と決済'):T('キャンセル判定')
+  const m365=()=>L(cfg.prompt,englishPrompt)
   const github=(share=false)=>{
     const o=portableEngine.options(opts)
     const order=isOrder()
     const schema=order?
-      'orders(order_id TEXT, order_store TEXT, pickup_store TEXT, order_no TEXT, order_amount INTEGER)\npayments(payment_id TEXT, pay_store TEXT, ref_no TEXT, amount INTEGER)\n返す列は注文ID、決済ID、決済金額の順です。表に別名を付け、等値の INNER JOIN を使ってください。キーの先頭ゼロは保持してください。':
-      'bookings(booking_id TEXT, minutes_left INTEGER)\n返す列は予約ID、キャンセル料率（整数%）の順です。bookings に直接 SELECT し、CASE 式で判定してください。'
+      T('orders(order_id TEXT, order_store TEXT, pickup_store TEXT, order_no TEXT, order_amount INTEGER)\npayments(payment_id TEXT, pay_store TEXT, ref_no TEXT, amount INTEGER)\n返す列は注文ID、決済ID、決済金額の順です。表に別名を付け、等値の INNER JOIN を使ってください。キーの先頭ゼロは保持してください。'):
+      T('bookings(booking_id TEXT, minutes_left INTEGER)\n返す列は予約ID、キャンセル料率（整数%）の順です。bookings に直接 SELECT し、CASE 式で判定してください。')
     if(o.mode==='same'||o.cardinality==='1:N'){
-      return '検証の前提を確認してください。'+(o.mode==='same'?'注文店舗と受取店舗は常に同じという制約があります。':'分割決済を含みます。')+'現在のコードから判断できることと、人への確認が必要な点を分けてください。変更や外部送信はしないでください。'
+      return T('検証の前提を確認してください。')+(o.mode==='same'?T('注文店舗と受取店舗は常に同じという制約があります。'):T('分割決済を含みます。'))+T('現在のコードから判断できることと、人への確認が必要な点を分けてください。変更や外部送信はしないでください。')
     }
     const draft=!picked||o.mode==='unconfirmed'
-    const request=draft?'この条件は未確定です。確認が必要な点を1つ挙げ、仮の比較用SQLを提示してください。':
-      sqlOverride==null?'作業中のコードで該当箇所を調べ、現行の挙動を下記の架空表で再現するSQLを提示してください。対象が不明なら確認してください。':
-      !res.diff?'作業中のコードを確認し、下記の条件を検証できる SQL 案を提示してください。':
-      res.allMatch?'下記の条件の回帰テスト案と、追加で確認すべき例を1件提示してください。':
-      '作業中の該当コードが次の条件を満たすか調べ、修正案を提示してください。'
-    const conditions=order&&o.pairs?describe(o)+'。追加例では'+describe({...o,pairs:null}):describe(o)
-    const context=sqlOverride==null?'見本SQLの比較です。実際のコードに不具合があるかは未確認です。':
-      !res.diff?'貼り付けたSQLは未検証です。':res.allMatch?'貼り付けたSQLは架空例で一致しました。':'貼り付けたSQLは架空例と一致しませんでした。'
+    const request=draft?T('この条件は未確定です。確認が必要な点を1つ挙げ、仮の比較用SQLを提示してください。'):
+      sqlOverride==null?T('作業中のコードで該当箇所を調べ、現行の挙動を下記の架空表で再現するSQLを提示してください。対象が不明なら確認してください。'):
+      !res.diff?T('作業中のコードを確認し、下記の条件を検証できる SQL 案を提示してください。'):
+      res.allMatch?T('下記の条件の回帰テスト案と、追加で確認すべき例を1件提示してください。'):
+      T('作業中の該当コードが次の条件を満たすか調べ、修正案を提示してください。')
+    const conditions=order&&o.pairs?describe(o)+T('。追加例では')+describe({...o,pairs:null}):describe(o)
+    const context=sqlOverride==null?T('見本SQLの比較です。実際のコードに不具合があるかは未確認です。'):
+      !res.diff?T('貼り付けたSQLは未検証です。'):res.allMatch?T('貼り付けたSQLは架空例で一致しました。'):T('貼り付けたSQLは架空例と一致しませんでした。')
     const facts=portableEngine.casesFor(o).map(({key,fixture,expected},i)=>{
       const d=i===0?res.diff:res.probes?.[i-1]?.diff
       const rows=i===0?res.actual?.length:res.probes?.[i-1]?.rows
-      const findings=d?`\n比較結果　期待 ${expected.length}件 / 実際 ${rows}件　欠落 ${d.missing}、余分 ${d.extra}、重複 ${d.duplicates}、金額・料率差 ${d.amount}`:''
-      return '架空例 '+(i+1)+'　'+probeNames[key]+'\n'+JSON.stringify(fixture)+'\n期待する行 '+JSON.stringify(expected)+findings
+      const findings=d?`${T("\n比較結果　期待 ")}${expected.length}${T("件 / 実際 ")}${rows}${T("件　欠落 ")}${d.missing}${T("、余分 ")}${d.extra}${T("、重複 ")}${d.duplicates}${T("、金額・料率差 ")}${d.amount}`:''
+      return T('架空例 ')+(i+1)+T('　')+probeNames[key]+'\n'+JSON.stringify(fixture)+T('\n期待する行 ')+JSON.stringify(expected)+findings
     })
     const inspected=boundaryRows()
     const failed=inspected.filter(p=>!p.diff.ok)
     const extra=[]
     if(inspected.length){
-      extra.push(`境界例を${inspected.length}件試し、${failed.length}件に差異がありました。`+
-        (share?(failed.length?'差異が出た入力を使って修正案と、同じ誤りを防ぐ回帰テストを示してください。':'一致した境界例を使って回帰テストを示してください。'):'SQL由来の境界値は省略しています。'))
+      extra.push(`${T("境界例を")}${inspected.length}${T("件試し、")}${failed.length}${T("件に差異がありました。")}`+
+        (share?(failed.length?T('差異が出た入力を使って修正案と、同じ誤りを防ぐ回帰テストを示してください。'):T('一致した境界例を使って回帰テストを示してください。')):T('SQL由来の境界値は省略しています。')))
       if(share)for(const p of [...failed,...inspected.filter(p=>p.diff.ok)]){
-        extra.push(`境界例　${probeSummary(p)}\n${JSON.stringify(p.fixture)}\n期待する行 ${JSON.stringify(p.expected)}`)
+        extra.push(`${T("境界例　")}${probeSummary(p)}\n${JSON.stringify(p.fixture)}${T("\n期待する行 ")}${JSON.stringify(p.expected)}`)
       }
     }
-    return [request,'条件　'+conditions,context,...extra,schema,...facts,
-      'ファイル変更や外部送信は行わず、回答に SQLite 用の読み取り専用 SELECT 1文を sql コードブロック1つで含めてください。コメント、入れ子、WITH、実データ、IDの決め打ちは使わないでください。'].join('\n\n')
+    return [request,T('条件　')+conditions,context,...extra,schema,...facts,
+      T('ファイル変更や外部送信は行わず、回答に SQLite 用の読み取り専用 SELECT 1文を sql コードブロック1つで含めてください。コメント、入れ子、WITH、実データ、IDの決め打ちは使わないでください。')].join('\n\n')
   }
   function selectForCopy(field){
     field.focus();field.select()
-    const msg='自動コピーが使えません。選択した文章を Ctrl+C でコピーしてください。'
+    const msg=T('自動コピーが使えません。選択した文章を Ctrl+C でコピーしてください。')
     if(D.open)$('#dialogError').textContent=msg
     else toast(msg)
   }
@@ -50,11 +50,11 @@ const portableUI=(()=>{
       await navigator.clipboard.writeText(text)
       if(D.open){
         const box=$('#copyStatus')
-        if(box)box.textContent='コピーしました。Copilot に貼り付けてください。'
-      }else toast('コピーしました')
+        if(box)box.textContent=T('コピーしました。Copilot に貼り付けてください。')
+      }else toast(T('コピーしました'))
     }catch{
       if(!el){
-        modal('手動でコピー',`<textarea readonly id="copyDraft">${esc(text)}</textarea>`,button('close','閉じる'))
+        modal(T('手動でコピー'),`<textarea readonly id="copyDraft">${esc(text)}</textarea>`,button('close',T('閉じる')))
         el=$('#copyDraft')
       }
       el.closest('details')?.setAttribute('open','')
@@ -62,40 +62,41 @@ const portableUI=(()=>{
     }
   }
   function meetingIntro(){
-    return `<div class="quick"><div class="spread"><strong>1　M365 Copilot に依頼</strong>${button('m365','依頼文をコピー','copy','btn mini')}</div>
-      <p>会議を開いて依頼文を貼り付けます。要約があれば、下の入力欄から始められます。</p>
-      <details><summary>依頼文を見る</summary><textarea id="mDraft" readonly rows="6">${esc(m365())}</textarea></details>
+    return `<div class="quick"><div class="spread"><strong>${T("1　M365 Copilot に依頼")}</strong>${button('m365',T('依頼文をコピー'),'copy','btn mini')}</div>
+      <p>${T("会議を開いて依頼文を貼り付けます。要約があれば、下の入力欄から始められます。")}</p>
+      <details><summary>${T("依頼文を見る")}</summary><textarea id="mDraft" readonly rows="6">${esc(m365())}</textarea></details>
       <span id="copyStatus" role="status"></span></div>
-      <div class="stepTitle">2　回答を下に貼り付け</div><p>個人情報や会議の全文は不要です。候補は端末内で抽出します。</p>`
+      <div class="stepTitle">${T("2　回答を下に貼り付け")}</div><p>${T("個人情報や会議の全文は不要です。候補は端末内で抽出します。")}</p>`
   }
   function handoff(){
-    modal('GitHub Copilot に渡す',`<p>内容を確認してコピーし、GitHub Copilot Desktop App のチャットに貼り付けます。自動送信はしません。</p>
-      <div class="info">会議原文と入力したSQLは含みません。選んだ条件と架空例、比較件数を含みます。共有できる範囲をご確認ください。</div>
-      ${sharePoints()}<textarea id="ghDraft" aria-label="GitHub Copilot への依頼文" rows="10">${esc(github())}</textarea>
-      <span id="copyStatus" role="status"></span>`,button('open-editor','回答を貼り付け','code')+button('ghcopy','依頼文をコピー','copy','btn primary'))
+    modal(T('GitHub Copilot に渡す'),`<p>${T("内容を確認してコピーし、GitHub Copilot Desktop App のチャットに貼り付けます。自動送信はしません。")}</p>
+      <div class="info">${T("会議原文と入力したSQLは含みません。選んだ条件と架空例、比較件数を含みます。共有できる範囲をご確認ください。")}</div>
+      ${sharePoints()}<textarea id="ghDraft" aria-label="${T("GitHub Copilot への依頼文")}" rows="10">${esc(github())}</textarea>
+      <span id="copyStatus" role="status"></span>`,button('open-editor',T('回答を貼り付け'),'code')+button('ghcopy',T('依頼文をコピー'),'copy','btn primary'))
     if($('#sharePoints'))$('#sharePoints').onchange=e=>$('#ghDraft').value=github(e.target.checked)
   }
   function guide(){
-    M.innerHTML=`<div class="hgroup"><div><h1>2つの Copilot と使う</h1><p class="meta">ブラウザー内で検証します。アカウントの接続や追加設定は不要です。</p></div></div>
+    M.innerHTML=`<div class="hgroup"><div><h1>${T("2つの Copilot と使う")}</h1><p class="meta">${T("ブラウザー内で検証します。アカウントの接続や追加設定は不要です。")}</p></div></div>
       <div class="journey">${[
-      ['01','note','M365 Copilot','会議から決定事項を取り出します。','import','会議を取り込む'],
-      ['02','diff','GitHub Copilot','選んだ条件と架空例を渡します。','handoff','依頼文を確認'],
-      ['03','code','RuleTrace','返ってきたSQLを同じ例で試します。','nav:sql','回答を貼り付け']
+      ['01','note','M365 Copilot',T('会議から決定事項を取り出します。'),'import',T('会議を取り込む')],
+      ['02','diff','GitHub Copilot',T('選んだ条件と架空例を渡します。'),'handoff',T('依頼文を確認')],
+      ['03','code','RuleTrace',T('返ってきたSQLを同じ例で試します。'),'nav:sql',T('回答を貼り付け')]
       ].map(([num,ic,label,sub,act,btn])=>`<section class="panel body"><div class="spread">${box(ic)}<span>${num}</span></div><h2>${label}</h2><p>${sub}</p>${button(act,btn,'right','btn mini')}</section>`).join('')}</div>
-      <section class="panel body rows"><h2>取り扱うデータ</h2><p>対応する仕様は「注文と決済の店舗照合」と「キャンセルの無料期限・料率」です。画面を閉じると入力と履歴は消えます。次回使う条件は JSON に保存し、テスト一覧から読み込めます。</p>
-      <p>会議の原文はコピー用の依頼文に含めません。会社の共有ルールに従い、Copilot に貼り付ける内容を確認してください。SQL の実行環境はこのページに含まれる SQLite です。</p></section>`
+      <section class="panel body rows"><div class="spread"><h2>${L('社内で使う前に','Before using at work')}</h2>${button('nav:kit',L('社内確認キット','Workplace check'),'check','btn mini')}</div><h2>${T("取り扱うデータ")}</h2><p>${T("会議からは注文と決済、キャンセルの条件を抽出します。独自の条件にはカスタムルールを使えます。画面を閉じると入力と履歴は消えます。次回使う条件は JSON に保存し、テスト一覧から読み込めます。")}</p>
+      <p>${T("会議の原文はコピー用の依頼文に含めません。会社の共有ルールに従い、Copilot に貼り付ける内容を確認してください。SQL の実行環境はこのページに含まれる SQLite です。")}</p></section>`
   }
   function editor(s){
-    M.innerHTML=`<div class="hgroup"><div><h1>SQL エディター</h1><div class="meta">${kindLabel()}　/　SQLite</div></div>${button('nav:board','検証ボードへ','board')}</div>
-    <section class="panel"><div class="bar"><h2>GitHub Copilot の回答・SQL</h2><div class="actions">${button('sql-file','ファイルを開く','upload','quiet')}${button('reload-sql','見本に戻す','restore','quiet')}</div></div>
-    <div class="body" style="padding-top:0"><p>SQL またはコードブロックを1つ含む回答を貼り付けます。対象の表と列は下の見本に合わせてください。</p>
+    M.innerHTML=`<div class="hgroup"><div><h1>${T("SQL エディター")}</h1><div class="meta">${kindLabel()}　${T("/　SQLite")}</div></div>${button('nav:board',T('検証ボードへ'),'board')}</div>
+    <section class="panel"><div class="bar"><h2>${T("GitHub Copilot の回答・SQL")}</h2><div class="actions">${button('sql-file',T('ファイルを開く'),'upload','quiet')}${button('reload-sql',T('見本に戻す'),'restore','quiet')}</div></div>
+    <div class="body" style="padding-top:0"><p>${T("SQL またはコードブロックを1つ含む回答を貼り付けます。対象の表と列は下の見本に合わせてください。")}</p>
+    ${button('lab:map',L('自社の表名・列名で試す','Map to project tables'),'branch','quiet')}
     <input id="sqlFile" type="file" hidden accept=".sql,.txt,.md">
-    <textarea aria-label="検証するSQL" spellcheck="false" autocapitalize="off" class="code" id="editor" placeholder="ここに貼り付けてください">${esc(s)}</textarea>
-    <div id="sqlError" role="alert" class="error"></div><div class="spread foot" style="padding-inline:0;padding-bottom:0">${button('handoff','依頼文を見る','copy','quiet')}${button('exec','このSQLで再検証','play','btn primary')}</div></div></section>
-    <section class="panel"><div class="bar"><h2>選択した条件に沿うSQL案</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p>
-    <p>金額・予約までの分数と整数を直接比較する WHERE や CASE WHEN から最大4条件を抜き出します。計算式などは追加検証の対象外です。</p>
-    <pre id="suggest">${esc(portableEngine.suggested(opts)||'組を手動で指定しているため、SQL案は生成しません。')}</pre>
-    ${!opts.pairs?`<div class="actions">${button('use','エディターに反映','edit')}${button('copy-sql','コピー','copy')}</div>`:''}</div></section>`
+    <textarea aria-label="${T("検証するSQL")}" spellcheck="false" autocapitalize="off" class="code" id="editor" placeholder="${T("ここに貼り付けてください")}">${esc(s)}</textarea>
+    <div id="sqlError" role="alert" class="error"></div><div class="spread foot" style="padding-inline:0;padding-bottom:0">${button('handoff',T('依頼文を見る'),'copy','quiet')}${button('exec',T('このSQLで再検証'),'play','btn primary')}</div></div></section>
+    <section class="panel"><div class="bar"><h2>${T("選択した条件に沿うSQL案")}</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p>
+    <p>${T("整数の比較、BETWEEN、IN、定数の加減算から最大4つの境界値を選び、前後の入力も検証します。小数や関数を含む式は手動で確認してください。")}</p>
+    <pre id="suggest">${esc(portableEngine.suggested(opts)||T('組を手動で指定しているため、SQL案は生成しません。'))}</pre>
+    ${!opts.pairs?`<div class="actions">${button('use',T('エディターに反映'),'edit')}${button('copy-sql',T('コピー'),'copy')}</div>`:''}</div></section>`
     const editor=$('#editor')
     editor.oninput=()=>{
       ++runId
@@ -106,37 +107,37 @@ const portableUI=(()=>{
     $('#sqlFile').onchange=async e=>{
       const f=e.target.files[0]
       if(!f)return
-      if(f.size>100000)return toast('100 KB 以内のファイルを選んでください。')
+      if(f.size>100000)return toast(T('100 KB 以内のファイルを選んでください。'))
       try{
         const value=await f.text()
         if(editor.isConnected){editor.value=value;editor.oninput()}
-      }catch{toast('ファイルを読み取れません。')}
+      }catch{toast(T('ファイルを読み取れません。'))}
     }
     if(sqlOverride==null)$('#editor').addEventListener('focus',e=>e.target.select(),{once:true})
-    if(res.message)$('#sqlError').textContent=res.message
+    if(res.message)$('#sqlError').textContent=localMessage(res.message)
   }
   function save(pin=false){
-    modal('テストを保存',`<p>${esc(describe(opts))}</p>
-      <label class="field" for="testName">テスト名（個人情報は含めないでください）</label>
+    modal(T('テストを保存'),`<p>${esc(describe(opts))}</p>
+      <label class="field" for="testName">${T("テスト名（個人情報は含めないでください）")}</label>
       <input id="testName" maxlength="64" value="${esc(title(opts))}">
       ${pointChoice(pin)}
-      ${sqlOverride!=null&&res.sql?.length&&res.sql.length<=6000?'<label class="option"><input type="checkbox" id="storeSql"><span><b>入力したSQLをファイルに含める</b><small>業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。</small></span></label>':''}
-      <div class="info">条件を JSON ファイルとしてダウンロードします。会議原文は含めません。後で「テスト一覧」から読み込めます。</div>`,
-      button('close','キャンセル')+button('persist','JSON を保存','save','btn primary'))
+      ${sqlOverride!=null&&res.sql?.length&&res.sql.length<=6000?`<label class="option"><input type="checkbox" id="storeSql"><span><b>${T("入力したSQLをファイルに含める")}</b><small>${T("業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。")}</small></span></label>`:''}
+      <div class="info">${T("条件を JSON ファイルとしてダウンロードします。会議原文は含めません。後で「テスト一覧」から読み込めます。")}</div>`,
+      button('close',T('キャンセル'))+button('persist',T('JSON を保存'),'save','btn primary'))
   }
   function checked(record){
     if(!['ruletrace-offline-1','ruletrace-offline-2'].includes(record?.format)||typeof record.name!=='string'||!record.name.trim()||record.name.length>64 ||
         !['sample','paste','included'].includes(record.input) ||
-        (record.input==='included'&&(typeof record.sql!=='string'||!record.sql.trim()||record.sql.length>6000)))throw Error('RuleTrace 単体版のテスト JSON を選択してください。')
+        (record.input==='included'&&(typeof record.sql!=='string'||!record.sql.trim()||record.sql.length>6000)))throw Error(T('RuleTrace 単体版のテスト JSON を選択してください。'))
     const o=portableEngine.options(record.options)
-    if(!!o.points!==(record.format==='ruletrace-offline-2'))throw Error('境界例の保存形式を確認してください。')
+    if(!!o.points!==(record.format==='ruletrace-offline-2'))throw Error(T('境界例の保存形式を確認してください。'))
     const clean={format:record.format,name:record.name,options:o,input:record.input,selected:record.selected===true&&o.mode!=='unconfirmed'&&o.mode!=='same'}
     if(record.input==='included')clean.sql=record.sql
     return clean
   }
   async function persist(){
     const name=$('#testName').value.trim()
-    if(!name)throw Error('名前を入力してください。')
+    if(!name)throw Error(T('名前を入力してください。'))
     const input=sqlOverride==null?'sample':$('#storeSql')?.checked?'included':'paste'
     const selected=saveOptions()
     const record=checked({format:selected.points?'ruletrace-offline-2':'ruletrace-offline-1',name,options:selected,input,selected:picked,sql:res.sql})
@@ -144,29 +145,32 @@ const portableUI=(()=>{
     close();nav()
     download(opts.kind+'.ruletrace.json',JSON.stringify(record,null,2)+'\n')
     await applySavedPoints(selected)
-    toast('保存先をご確認ください。テスト一覧から再出力もできます。')
+    toast(T('保存先をご確認ください。テスト一覧から再出力もできます。'))
   }
   function list(){
-    M.innerHTML=`<div class="hgroup"><div><h1>テスト一覧</h1><p class="meta">このタブで保存した条件です。前回のテストは JSON から読み込めます。</p></div>
-      ${button('open-record','JSON を読み込む','upload','btn primary')}<input type="file" id="jsonFile" hidden accept=".json"></div>
-      <div class="panel">${saved.map((s,i)=>`<div class="item"><div class="inline">${box('tests')}<div><b>${esc(s.name)}</b><small>${esc(describe(s.options))}</small></div></div>
-      <div class="actions">${badge(s.selected?'下書き':'保留','warn')}${button('export:'+i,'JSON を表示','save','quiet')}${button('restore:'+i,'条件を開く','arrow','btn mini')}</div></div>`).join('')||'<div class="empty">テストはまだありません</div>'}</div>`
+    M.innerHTML=`<div class="hgroup"><div><h1>${T("テスト一覧")}</h1><p class="meta">${T("このタブで保存した条件です。前回のテストは JSON から読み込めます。")}</p></div>
+      ${button('open-record',T('JSON を読み込む'),'upload','btn primary')}<input type="file" id="jsonFile" hidden accept=".json"></div>
+      <div class="panel">${saved.map((s,i)=>`<div class="item"><div class="inline">${box('tests')}<div><b>${esc(s.name)}</b><small>${esc(s.format===lab.format?L('カスタムルール','Custom rule'):describe(s.options))}</small></div></div>
+      <div class="actions">${s.format===lab.format?badge(L('カスタム','Custom')):badge(s.selected?T('下書き'):T('保留'),'warn')}${button('export:'+i,T('JSON を表示'),'save','quiet')}${button('restore:'+i,T('条件を開く'),'arrow','btn mini')}</div></div>`).join('')||`<div class="empty">${T("テストはまだありません")}</div>`}</div>`
     $('#jsonFile').onchange=async e=>{
       const f=e.target.files[0]
       if(!f)return
       try{
-        if(f.size>100000)throw Error()
-        review(checked(JSON.parse(await f.text())))
-      }catch{toast('読み込めません。単体版のテスト JSON を確認してください。')}
+        if(f.size>300000)throw Error()
+        const doc=JSON.parse(await f.text())
+        if(!e.target.isConnected||D.open)return
+        if(doc?.format===lab.format)lab.present(doc)
+        else review(checked(doc))
+      }catch{toast(T('読み込めません。単体版のテスト JSON を確認してください。'))}
       e.target.value=''
     }
   }
   let pendingRecord
   function review(record){
     pendingRecord=checked(record)
-    modal('保存した条件を確認',`<h3>${esc(record.name)}</h3><div class="info">${esc(describe(record.options))}
-      ${record.options.points?'<br>保存した境界例　'+esc(record.options.points.map(pointLabel).join('、')):''}</div>
-      <p>${record.input==='sample'?'見本SQLで比較します。':record.input==='included'?'添付されたSQLをエディターに開きます。内容を確認してから実行してください。':'SQLは保存されていません。対象SQLをエディターに貼り付けてください。'}</p>`,button('close','キャンセル')+button('restore-go','この条件を開く','right','btn primary'))
+    modal(T('保存した条件を確認'),`<h3>${esc(record.name)}</h3><div class="info">${esc(describe(record.options))}
+      ${record.options.points?`<br>${T("保存した境界例")}　`+esc(record.options.points.map(pointLabel).join(T('、'))):''}</div>
+      <p>${record.input==='sample'?T('見本SQLで比較します。'):record.input==='included'?T('添付されたSQLをエディターに開きます。内容を確認してから実行してください。'):T('SQLは保存されていません。対象SQLをエディターに貼り付けてください。')}</p>`,button('close',T('キャンセル'))+button('restore-go',T('この条件を開く'),'right','btn primary'))
   }
   async function restore(){
     const r=pendingRecord
@@ -188,8 +192,8 @@ const portableUI=(()=>{
     'use':()=>{const e=$('#editor');e.value=portableEngine.suggested(opts);e.oninput();e.focus()},
     'sql-file':()=>$('#sqlFile').click(),
     'persist':persist,'open-record':()=>$('#jsonFile').click(),
-    'restore':n=>review(saved[+n]),'restore-go':restore,
-    'export':n=>modal('テスト JSON',`<p>保存できない場合は、内容を確認して社内で許可された保存先へコピーしてください。</p><textarea readonly id="exported" rows="9">${esc(JSON.stringify(saved[+n],null,2))}</textarea><span id="copyStatus" role="status"></span>`,button('json-copy','コピー','copy')+button('json-save','再ダウンロード','save','btn primary')),
+    'restore':n=>saved[+n].format===lab.format?lab.present(saved[+n]):review(saved[+n]),'restore-go':restore,
+    'export':n=>modal(T('テスト JSON'),`<p>${T("保存できない場合は、内容を確認して社内で許可された保存先へコピーしてください。")}</p><textarea readonly id="exported" rows="9">${esc(JSON.stringify(saved[+n],null,2))}</textarea><span id="copyStatus" role="status"></span>`,button('json-copy',T('コピー'),'copy')+button('json-save',T('再ダウンロード'),'save','btn primary')),
     'json-copy':()=>copy($('#exported').value,$('#exported')),
     'json-save':()=>download('test.ruletrace.json',$('#exported').value+'\n'),
     'help':()=>{document.body.classList.remove('open');view='copilot';render();window.scrollTo(0,0)}

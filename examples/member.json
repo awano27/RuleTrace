@@ -1,0 +1,120 @@
+{
+  "format": "ruletrace-offline-3",
+  "name": "Member shipping",
+  "spec": {
+    "kind": "cases",
+    "tables": [
+      {
+        "name": "sales",
+        "columns": [
+          {
+            "name": "sale_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "account_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "subtotal",
+            "type": "INTEGER"
+          }
+        ]
+      },
+      {
+        "name": "accounts",
+        "columns": [
+          {
+            "name": "account_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "tier",
+            "type": "TEXT"
+          }
+        ]
+      }
+    ],
+    "output": [
+      "sale_id",
+      "shipping_fee"
+    ],
+    "cases": [
+      {
+        "name": "Member below minimum",
+        "rows": {
+          "sales": [
+            [
+              "S1",
+              "A1",
+              4999
+            ],
+            [
+              "S2",
+              "A2",
+              4999
+            ]
+          ],
+          "accounts": [
+            [
+              "A1",
+              "gold"
+            ],
+            [
+              "A2",
+              "regular"
+            ]
+          ]
+        },
+        "expected": [
+          [
+            "S1",
+            0
+          ],
+          [
+            "S2",
+            500
+          ]
+        ]
+      },
+      {
+        "name": "Exact minimum",
+        "rows": {
+          "sales": [
+            [
+              "S3",
+              "A3",
+              5000
+            ]
+          ],
+          "accounts": [
+            [
+              "A3",
+              "regular"
+            ]
+          ]
+        },
+        "expected": [
+          [
+            "S3",
+            0
+          ]
+        ]
+      },
+      {
+        "name": "Missing account",
+        "rows": {
+          "sales": [
+            [
+              "S4",
+              "A4",
+              5100
+            ]
+          ],
+          "accounts": []
+        },
+        "expected": []
+      }
+    ]
+  }
+}

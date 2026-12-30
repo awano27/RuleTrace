@@ -11,6 +11,7 @@ WEB=ROOT/"ruletrace"/"web"
 SAMPLES=ROOT/"ruletrace"/"samples"
 VENDOR=HERE/"vendor"/"sql.js"
 OUT=ROOT/"RuleTrace.html"
+VERSION="0.4.0"
 
 def read(path):
     return path.read_text("utf-8")
@@ -19,10 +20,12 @@ def build():
     vendor=(VENDOR/"sql-wasm-inline.js").read_bytes()
     if sha256(vendor).hexdigest()!="b2e4d04078fbf750e1d8d4b5b1a6e8e704aa770b88ff2a9a424838ba4ae95259":
         raise ValueError("Vendor digest mismatch: sql.js 1.17.0")
-    worker=vendor.decode()+"\n;\n"+read(HERE/"worker.js")
+    policy_data={k:json.loads(read(SAMPLES/(k+".json"))) for k in ("custom","boundaries")}
+    worker="\n;\n".join([vendor.decode(),"const workerPolicy="+json.dumps(policy_data),
+        read(WEB/"predicates.js"),read(WEB/"custom.js"),read(HERE/"custom-worker.js"),read(HERE/"worker.js")])
     data=json.dumps(dict(
-        version="0.3.0",workspace="portable",
-        boundaries=json.loads(read(SAMPLES/"boundaries.json")),
+        version=VERSION,workspace="portable",
+        **policy_data,kit=json.loads(read(HERE/"kit.json")),
         amounts=json.loads(read(SAMPLES/"amount-cases.json")),
         patterns=json.loads(read(SAMPLES/"meeting-patterns.json")),
         targets={k:"ruletrace/samples/"+k+".sql" for k in ("orders","cancel")},
@@ -30,8 +33,8 @@ def build():
         meeting=read(SAMPLES/"meeting.txt"),prompt=read(HERE/"m365.txt")),
         ensure_ascii=False).replace("<","\\u003c")
     icon="data:image/svg+xml;base64,"+b64encode((WEB/"mark.svg").read_bytes()).decode()
-    css=read(WEB/"ui.css")+"\n"+read(HERE/"ui.css")
-    js="\n;\n".join(read(p) for p in [HERE/"engine.js",HERE/"workflow.js",WEB/"app.js"]).replace("/mark.svg",icon)
+    css=read(WEB/"ui.css")+"\n"+read(HERE/"ui.css")+"\n"+read(WEB/"tools.css")
+    js="\n;\n".join(read(p) for p in [WEB/"english.js",WEB/"locale.js",WEB/"predicates.js",WEB/"custom.js",WEB/"lab.js",HERE/"engine.js",HERE/"workflow.js",HERE/"kit.js",WEB/"app.js"]).replace("/mark.svg",icon)
     if any("</script" in script.lower() for script in [worker,js]):
         raise ValueError("Unexpected script closing tag")
     policy=("default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; "

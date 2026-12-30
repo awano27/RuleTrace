@@ -1,0 +1,44 @@
+RuleTrace quick start
+
+Open RuleTrace.html in Edge or Chrome and select EN. This file works offline.
+Use only synthetic examples and information your organization allows you to share.
+For a rehearsal using only a fictional booking, open Workplace check.
+
+From a meeting to an executable test
+
+1  Select Import from M365. Review the prompt and copy it into M365 Copilot.
+2  Paste the reply. Select Find decisions and review the source, exceptions and cutoff.
+   Choose a rule and compare it. Applying a meeting restores sample SQL.
+3  Use Ask GitHub Copilot. Check the generated request before pasting it into
+   GitHub Copilot Desktop App. Your original notes and pasted query are excluded.
+4  Paste the reply or a single SQL query and run the tests.
+5  Retain failing inputs. Save test exports a JSON file. Including SQL is optional.
+   Reopen the file from Saved tests when you need it again.
+
+Custom rules
+
+Choose Custom rules and Run tests. The sample charges 500 exactly at 5,000.
+Select Generate from rule and Run tests again. The expected charge is zero.
+Change the rule or use Tables & expected rows for multiple tables and exceptions.
+Saved custom JSON contains identifiers, synthetic inputs and expected results.
+Check it before sharing. Closing the tab clears unsaved input.
+
+If your organization blocks local HTML
+
+Use the following prompts separately in approved tools. This is a manual review only.
+It cannot verify SQL results. Keep existing organizational settings in place.
+
+For M365 Copilot
+
+Extract confirmed decisions from this meeting. Include the condition, expected
+outcome and exceptions on each line. Put unresolved issues on separate lines.
+Omit names, identifiers, meeting transcripts and links. Never invent missing details.
+
+For GitHub Copilot Desktop App
+
+Review the following approved decision. Ask which part of the project to examine
+if the scope is unclear. Give the smallest fictional example that could expose a
+mismatch, the expected outcome and a regression test. Identify any unverified
+assumptions. Do not modify files or send data externally.
+
+[Paste only a reviewed, permitted rule here.]

@@ -19,14 +19,17 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Check the portable build
         run: |
-          python -B portable/build.py
+          python -B portable/package.py output/distribution
           git diff --exit-code -- RuleTrace.html
       - name: Unit and regression tests
         run: |
           python -B -m unittest discover -s tests -v
           python -B -m ruletrace check examples/order.rule.json
+          python -B -m ruletrace custom examples/shipping.json --sql examples/shipping.sql
+          python -B -m ruletrace custom examples/member.json --sql examples/member.sql
           python -B tests/stdio.py
       - name: Browser tests
         run: |
           python -B tests/browser.py
           python -B tests/portable.py --browser chromium
+          python -B tests/extended.py --browser chromium

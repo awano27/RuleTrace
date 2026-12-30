@@ -1,0 +1,16 @@
+{
+  "format": "ruletrace-offline-3",
+  "name": "Shipping threshold",
+  "spec": {
+    "kind": "threshold",
+    "table": "purchases",
+    "id": "purchase_id",
+    "input": "subtotal",
+    "output": "shipping_fee",
+    "op": ">=",
+    "limit": 5000,
+    "yes": 0,
+    "no": 500,
+    "values": []
+  }
+}

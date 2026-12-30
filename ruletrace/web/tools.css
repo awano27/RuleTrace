@@ -1,0 +1,55 @@
+.lang{font-size:12px;padding:5px 8px;min-width:35px;border:1px solid #dce3f1;border-radius:7px;color:#42547a}
+.lang:hover{color:var(--deep);background:var(--pale)}
+.labGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.labModes,.caseNav,.labFields,.lab h2,.labEquation,.labEquation span,#labSchema>div{display:flex;align-items:center;gap:9px}
+.labModes{margin-bottom:18px;justify-content:space-between;flex-wrap:wrap}
+.labModes .switch button{padding:7px 15px}
+.lab .panel{display:flex;flex-direction:column}
+.lab .body{padding-top:0;flex:1}
+.lab h2 em{font-style:normal;color:var(--blue);background:var(--pale);display:grid;place-items:center;width:24px;height:24px;border-radius:7px;font-size:13px;font-weight:700}
+.lab .spread,.lab .actions,.lab .inline{flex-wrap:wrap}
+.labFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 14px;gap:12px}
+.labFields.one{grid-template-columns:minmax(0,1fr);margin-top:0}
+.labNumbers{grid-template-columns:1.28fr 1fr 1fr 1fr;gap:9px}
+.labFields label{font-size:12px;font-weight:600;color:#44516d;min-width:0}
+.labFields label span{display:block;margin-bottom:5px}
+.labFields input:not([type=radio],[type=checkbox]),.labFields select{padding:9px;font-weight:500;color:var(--ink);background:#fff;min-width:0}
+.labFields select{padding-inline:6px}
+.labEquation{background:#f2f5ff;color:#3b5182;padding:12px 14px;font:13px/1.6 "Segoe UI",sans-serif;border-radius:9px;flex-wrap:wrap;overflow-wrap:anywhere;gap:6px 16px}
+.labEquation span{min-width:0;gap:5px;flex-wrap:wrap}
+.labEquation .i{width:15px}.labEquation b{color:#253eba}
+.labConfig{margin-top:15px}
+.labConfig summary,.labDetail small{font-size:13px;color:var(--deep);cursor:pointer}
+.labConfig textarea{font:13px/1.6 Consolas,monospace;margin-top:13px}
+.labSql{display:flex;flex-direction:column;justify-content:space-between;gap:17px}
+.labSql textarea.code{min-height:177px;flex:1;white-space:pre-wrap;padding:16px;line-height:1.68}
+.labCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:14px}
+.labCard{padding:14px 16px;display:grid;gap:12px;text-align:left;justify-content:stretch;min-width:0;white-space:normal;border-radius:10px;border:1px solid #dce4ed;background:#fcfdff;transition:border-color .18s}
+.labCard.fail{border-color:#f5b7c2;background:#fff8f9}
+.labCard:hover{border-color:#667eff}
+.labCard b{font-size:17px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.labCard .stats{font-size:12px;color:#53617b;font-weight:450;gap:8px 18px;flex-wrap:wrap;overflow-wrap:anywhere}
+.labCard strong{font-size:15px;color:var(--ink);margin-left:4px}
+.labCard.fail .stats span:nth-child(2) strong{color:#bb203f}
+.labCard .stats .i{margin-left:auto;width:15px;color:#687b9d}
+#labResult .body p{margin-top:14px;font-size:12px}
+.labEmpty p{padding:0 22px 20px;color:var(--muted);font-size:13px}
+#labSchema{margin:12px 0 16px;display:grid;gap:7px}
+#labSchema>div{background:#f4f7fc;color:#354765;border-radius:8px;padding:9px 12px;overflow-wrap:anywhere;flex-wrap:wrap;font-size:12px}
+#labSchema span{color:var(--muted);flex:1 1 135px}
+#labSchema .i{width:16px;color:var(--blue)}
+.caseNav{margin-top:14px}.caseNav select{flex:1;min-width:0}
+.caseSheet{margin:16px 0 8px;font-size:13px}
+.caseSheet th,.caseSheet td{padding:6px 7px}
+.caseSheet th small{display:block;color:var(--muted);font-weight:400}
+.caseSheet input:not([type=radio],[type=checkbox]){font:13px/1.5 Consolas,monospace;width:100%;min-width:98px;padding:7px 6px}
+.caseSheet .tablewrap,.labDetail .tablewrap{border:1px solid var(--line);border-radius:9px}
+.labDetail{grid-template-columns:minmax(0,1fr)}
+.mapping label:first-child{grid-column:1/-1}
+.mapping+.mapping{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
+dialog:has(.caseSheet),dialog:has(.labDetail){width:min(780px,95vw)}
+#labError{margin:0 0 16px}
+@media(max-width:1160px){.labNumbers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1050px){.labGrid{grid-template-columns:minmax(0,1fr);gap:0}.labNumbers{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:640px){.labNumbers{grid-template-columns:repeat(2,minmax(0,1fr))}.labModes .switch button{padding:6px 9px}.labFields label{font-size:11px}.labCard{padding:13px}.lab .bar{padding:14px 16px}.crumb strong{display:none}.lang{font-size:11px}.labSql textarea.code{font-size:13px}}
+@media(max-width:370px){#top .btn .i{display:none}.labModes .switch button{padding:6px}.actions{gap:5px}}

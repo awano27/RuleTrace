@@ -118,6 +118,9 @@ def csv_report(root,args,schema,opts):
             "onlyCandidate":sum((b-a).values())}
 
 def dispatch(root,a):
+    if a.cmd=="custom":
+        from .custom import report
+        return report(load(root,a.file),read_subject(root,a.sql))
     if a.cmd=="notes":
         return parse(Path(a.file).read_text("utf-8-sig"),a.source)
     if a.cmd=="graph":
@@ -194,6 +197,9 @@ def main():
     c=sub.add_parser("check")
     c.add_argument("file")
     c.add_argument("--base")
+    u=sub.add_parser("custom")
+    u.add_argument("file")
+    u.add_argument("--sql",required=True)
     n=sub.add_parser("notes")
     n.add_argument("file")
     n.add_argument("--source",default="manual")

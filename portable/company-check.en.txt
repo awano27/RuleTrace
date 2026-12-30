@@ -1,0 +1,48 @@
+RuleTrace workplace check
+
+Use this fictional example to check whether you can manually transfer replies between
+M365 Copilot, GitHub Copilot Desktop App and RuleTrace on an approved work computer.
+Opening the kit does not sign in, change settings or send a prompt.
+
+Before starting
+Use an approved method to obtain and extract the files. Keep real meetings, customer
+data and work files out of the exercise. If a step is restricted, leave it unchecked.
+
+1  Rehearse locally
+Open RuleTrace.html in Edge or Chrome. Select EN, then Workplace check.
+Select Run rehearsal. Both app checks should still read Not checked.
+
+Minutes left     Expected fee    Faulty SQL    Corrected
+2,881                   0%             0%           0%
+2,880                   0%            25%           0%
+2,879                  25%            25%          25%
+
+Exactly 48 hours is free. The fix is to change > 2880 to >= 2880.
+
+2  Try M365 Copilot
+Use Copy prompt under step 2 or open 01-M365.en.txt. Paste into a permitted new chat.
+Do not open or search a real meeting. Paste the reply into step 2 and select Check reply.
+The prompt requests one line.
+Cancellations are free at least 48 hours before the booking, otherwise 25%.
+For extra text, exceptions or a refund, ask for the specified single-line format again.
+
+3  Try GitHub Copilot Desktop App
+Use the prompt under step 3 or 02-GitHub.en.txt. No work project is needed.
+Paste the reply into step 3 and select Check reply. The check uses the fixed policy
+above. It expects one SQLite SELECT returning booking_id and fee_rate in that order.
+Compare 03-before.sql and 04-expected.sql if needed. Using the samples is a rehearsal.
+Do not check the workplace confirmation box for a rehearsal.
+
+4  Record the outcome
+Check the box only if you used both apps at work and confirmed the replies.
+Save report downloads ruletrace-company-check.json. Review it before sharing.
+Replies, SQL, user names and device names are excluded.
+PASS means the example matched. FAIL requires review. NOT_RUN means unchecked.
+company_use_self_reported records your statement.
+service_connection_verified always stays false. There is no credential or account check.
+
+Troubleshooting
+If copying is unavailable, select the prompt and press Ctrl+C.
+If local HTML is restricted, use the 01 and 02 text files and inspect replies manually.
+SQL execution remains unverified in that case. Keep organizational settings in place.
+Save any required report, clear the replies and close the tab when finished.

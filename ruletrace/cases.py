@@ -224,7 +224,7 @@ def assess(case, sql, confirmed=False):
         got=execute(schema,fixture,sql,kind)
         probe_results.append(dict(key=key,fixture=fixture,expected=wanted,actual=visible_rows(fixture,got),
                                   diff=compare(wanted,got),rows=len(got)))
-    terms,points,truncated=boundaries.analyze(sql,kind,schema)
+    terms,points,truncated,partial=boundaries.analyze(sql,kind,schema)
     saved=opts.get("points",[])
     links=oracle(opts,data)
     unavailable=[]
@@ -247,7 +247,7 @@ def assess(case, sql, confirmed=False):
     state=("pass" if ok else "fail") if active else "review"
     return dict(state=state,rule=summary(opts),actual=visible_rows(data,actual),expected=expected,fixture=data,diff=diff,
                 probes=probe_results,allMatch=ok,suiteVersion=4,skipped=skipped,
-                analysis=dict(terms=terms,truncated=truncated,unavailable=unavailable),
+                analysis=dict(terms=terms,truncated=truncated,partial=partial,unavailable=unavailable),
                 catchesWrong=True,version=VERSION,sqlite=sqlite3.sqlite_version,db=opts["db"],
                 engine="SQLite",scope="承認テスト" if active else "候補の比較",origin=opts["origin"],
                 limits={"rowsPerTable":2 if kind=="orders" else 4,"searchSeconds":0.5},

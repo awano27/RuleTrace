@@ -23,7 +23,12 @@ def _text(obj, depth=0):
         for item in obj:
             yield from _text(item, depth+1)
     if isinstance(obj, dict):
-        for k, v in obj.items():
+        if (("status" in obj and not PATTERNS["statusOK"].fullmatch(str(obj["status"])))
+                or obj.get("approved") is False or obj.get("isDecision") is False):
+            yield "要確認"
+            return
+        # Visit the heading before its content, regardless of JSON key order.
+        for k, v in sorted(obj.items(), key=lambda item: item[0] != "title"):
             if k in {"value", "meetingNotes", "subpoints", "subPoints", "text", "title",
                      "description", "content", "summary", "decisions", "notes", "points",
                      "body", "決定事項", "decision", "items"}:
@@ -31,6 +36,50 @@ def _text(obj, depth=0):
             elif k=="actionItems" and v:
                 # Action items are work to do. They do not settle a rule.
                 yield "要確認"
+
+def _lines(text):
+    """Keep source line numbers even when a subtitle splits a single decision."""
+    clean=[]
+    for n,s in enumerate(unicodedata.normalize("NFKC",text).splitlines(),1):
+        s=PATTERNS["subtitle"].sub("",s.replace("*","").replace(chr(96),"")).strip()
+        if not s or PATTERNS["timing"].match(s):
+            continue
+        s=PATTERNS["bullet"].sub("",s).strip()
+        if not s:
+            continue
+        if clean and PATTERNS["wrap"].search(s) and PATTERNS["fee"].search(s):
+            prior,start,_=clean[-1]
+            if PATTERNS["cancel"].search(prior) and not PATTERNS["fee"].search(prior):
+                clean[-1]=(prior+" "+s,start,n)
+                continue
+        clean.append((s,n,n))
+    return clean
+
+
+def _cancellation(line):
+    compact=re.sub(r"\s","",line)
+    ja=PATTERNS["deadline"].search(compact)
+    en=PATTERNS["englishDeadline"].search(line)
+    fee=PATTERNS["fee"].search(line)
+    if not fee or len(re.findall(r"%|\bpercent\b",line,re.I))!=1 or not 1<=int(fee[1])<=100:
+        return None
+    if len(re.findall(r"(?:時間|日)前|\b(?:hours?|days?)\b",line,re.I))!=1:
+        return None
+    free=re.search(r"無料|\bfree\b",line,re.I)
+    if not free or fee.start()<=free.start() or not PATTERNS["feeContext"].search(line[free.end():]):
+        return None
+    if ja:
+        hours=int(ja[1])*(24 if ja[2]=="日" else 1)
+        exclusive=ja[3]=="より前"
+    elif en and re.search(r"\bfree\b",line,re.I):
+        hours=int(en[2])*(24 if en[3].lower().startswith("day") else 1)
+        exclusive=en[1].lower() in ("more than","over","earlier than")
+    else:
+        return None
+    if not 1<=hours<=720:
+        return None
+    return dict(kind="cancel",rule="exclusive" if exclusive else "inclusive",hours=hours,fee=int(fee[1]))
+
 
 def parse(text, source="manual"):
     if not isinstance(text, str) or not text.strip() or len(text)>LIMIT or source not in ORIGINS:
@@ -67,67 +116,74 @@ def parse(text, source="manual"):
             text=""
         else:
             text = "\n".join(_text(obj))
-    text = unicodedata.normalize("NFKC", text)
     previous=None
-    for i, line in enumerate(text.splitlines(),1):
-        line = re.sub(r"[*`]", "", line).strip().lstrip("-•# [【").strip()
-        if not line:
-            continue
-        if re.match(r"^[#*\s]*(決定事項|決定済み|確定|合意事項|Decision)",line,re.I):
-            uncertain = False
+    issues=[]
+    for line,i,end in _lines(text):
+        def has(key):
+            return bool(PATTERNS[key].search(line))
+        location={"line":i}
+        if end!=i:
+            location["endLine"]=end
+        if has("acceptedHeading"):
+            uncertain=False
             previous=None
-        if re.match(r"^[#*\s]*(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)",line,re.I):
-            uncertain = True
-        if PATTERNS["rejectedHeading"].match(line):
+        if has("pendingHeading"):
+            uncertain=True
+        if has("rejectedHeading"):
             uncertain=True
             held+=1
         if uncertain:
             pending+=1
             previous=None
+            if len(issues)<30:
+                issues.append(dict(line=i,reason="pending"))
             continue
-        order=PATTERNS["order"].search(line)
-        cancel=PATTERNS["cancel"].search(line)
-        compact=re.sub(r"\s","",line)
-        h=PATTERNS["deadline"].search(compact)
-        fee=PATTERNS["fee"].search(line)
-        unsupported=cancel and (not h or not fee or compact.count("時間前")!=1 or line.count("%")!=1
-                                or not 1<=int(h[1])<=720 or not 1<=int(fee[1])<=100)
-        order_detail=order or PATTERNS["orderDetail"].search(line)
-        cancel_detail=cancel or PATTERNS["cancelDetail"].search(line)
-        if PATTERNS["rejected"].search(line):
-            if previous and (not order_detail and not cancel_detail or re.search("上記|前述|直前|この案",line)):
-                results=[r for r in results if r.get("line")!=previous]
-                pending+=1
-                held+=1
-            previous=None
-            pending+=1
-            held+=1
-            continue
-        if (PATTERNS["qualifier"].search(line) or PATTERNS["exception"].search(line)
-                or unsupported or ("%" in line and not cancel)):
+        order,cancel=has("order"),has("cancel")
+        cancellation=_cancellation(line) if cancel else None
+        order_detail=order or has("orderDetail")
+        cancel_detail=cancel or has("cancelDetail")
+        rejected=has("rejected")
+        qualified=has("qualifier") or has("exception")
+        unsupported=(cancel and not cancellation) or (not cancel and has("fee"))
+        if rejected or qualified or unsupported:
             related=previous and ((results[-1]["kind"]=="orders" and order_detail) or
                                    (results[-1]["kind"]=="cancel" and cancel_detail))
-            if previous and (related or (not order_detail and not cancel_detail and PATTERNS["continuation"].search(line))):
-                results=[r for r in results if r.get("line")!=previous]
+            same=previous and any(x.get("line")==previous and x["kind"]=="orders" and
+                                  has(x["rule"]+"Store") for x in results[-2:])
+            if previous and cancel_detail and results[-1]["kind"]=="cancel":
+                prev=results[-1]
+                same=not cancellation or all(prev[k]==v for k,v in cancellation.items())
+            refer=has("reference") or (not order_detail and not cancel_detail)
+            if previous and ((rejected and (refer or same)) or
+                             (not rejected and (related or (refer and has("continuation"))))):
+                while results and results[-1].get("line")==previous:
+                    results.pop()
                 pending+=1
                 held+=1
             previous=None
             held+=1
             pending+=1
+            if len(issues)<30:
+                issues.append(dict(line=i,reason="rejected" if rejected else "exception" if qualified else "unsupported"))
             continue
-        if PATTERNS["pending"].search(line):
+        if has("pending"):
+            if previous and has("reference"):
+                while results and results[-1].get("line")==previous:
+                    results.pop()
+                held+=1
+                pending+=1
             pending+=1
             previous=None
+            if len(issues)<30:
+                issues.append(dict(line=i,reason="pending"))
             continue
         start=len(results)
         if order:
-            for key, pat in [("order",r"注文(?:した|時の)?店(?:舗)?|購入店舗|受注店舗|order_store"),
-                             ("pickup",r"受(?:け)?取(?:り)?店(?:舗)?|pickup_store")]:
-                if re.search(pat,line,re.I):
-                    results.append(dict(kind="orders",rule=key,line=i))
-        if cancel:
-            rule="exclusive" if h[2]=="より前" else "inclusive"
-            results.append(dict(kind="cancel",rule=rule,hours=int(h[1]),fee=int(fee[1]),line=i))
+            for key in ("order","pickup"):
+                if has(key+"Store"):
+                    results.append(dict(kind="orders",rule=key,**location))
+        if cancellation:
+            results.append({**cancellation,**location})
         previous=i if len(results)>start else None
     unique = {(r["kind"],r["rule"],r.get("hours"),r.get("fee")):r for r in results}
     result = list(unique.values())
@@ -135,7 +191,7 @@ def parse(text, source="manual"):
     for item in result:
         item["conflict"] = counts[item["kind"]]>1 or item["kind"] in conflicts
         item["source"] = source
-    return {"suggestions":result[:30], "pending":pending, "held":held, "structured":structured, "state":"review"}
+    return {"suggestions":result[:30], "pending":pending, "held":held, "structured":structured, "issues":issues, "state":"review"}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):

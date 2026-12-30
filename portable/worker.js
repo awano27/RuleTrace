@@ -12,7 +12,7 @@ function validate(sql, kind) {
   if (s.length>6000 || !/^select\s/i.test(s) || /[^a-zA-Z0-9_.,=<>+*/%()\s!-]|--|\/\*/.test(words) ||
       /\b(pragma|attach|detach|insert|drop|create|update|delete|alter|with|limit|offset|group|having|intersect|except|left|right|outer|cross|natural|returning|replace|cast|collate|sqlite_\w+|load_extension)\b/i.test(words)) return false
   for (const match of words.matchAll(/\b(\w+)\s*\(/g)) {
-    if (!/^(abs|coalesce|ifnull|nullif|round|select|when|and|or|where|then|else|in|not|on)$/i.test(match[1])) return false
+    if (!/^(abs|coalesce|ifnull|nullif|round|select|case|when|and|or|where|then|else|between|in|not|on)$/i.test(match[1])) return false
   }
   const parts = s.split(/\bunion\s+all\b/i)
   if (parts.length>3 || parts.some(x=>/\bunion\b/i.test(x))) return false
@@ -32,7 +32,7 @@ function validate(sql, kind) {
   })
 }
 
-function execute(SQL,data,sql,kind) {
+function execute(SQL,data,sql,kind,checkColumns) {
   const db = new SQL.Database()
   try {
     for (const [table,rows] of Object.entries(data)) {
@@ -43,6 +43,7 @@ function execute(SQL,data,sql,kind) {
     const stmt=db.prepare(sql)
     const result=[]
     try {
+      if (checkColumns&&stmt.getColumnNames().map(k=>k.toLowerCase()).join(',')!=='booking_id,fee_rate')throw Error()
       if (stmt.getColumnNames().length!==(kind==='orders'?3:2)) throw Error()
       while(stmt.step()){
         const row=stmt.get()
@@ -55,15 +56,20 @@ function execute(SQL,data,sql,kind) {
   } finally {db.close()}
 }
 
-self.onmessage=async ({data:{sql,kind,inputs}})=>{
-  if (!validate(sql,kind)) return self.postMessage({message:'対応する読み取り専用の SELECT を1文入力してください。注文と決済は別名付きの等値 JOIN を使います。'})
-  if (!inputs.length) return self.postMessage({rows:[]})
+self.onmessage=async ({data:{sql,kind,inputs,checkColumns}})=>{
+  if (kind!=='custom' && !validate(sql,kind)) return self.postMessage({message:'対応する読み取り専用の SELECT を1文入力してください。注文と決済は別名付きの等値 JOIN を使います。'})
+  if (kind!=='custom' && !inputs.length) return self.postMessage({rows:[]})
   let SQL
   try {SQL=await initSqlJs()}catch{
     return self.postMessage({message:'このブラウザーでは SQLite を起動できません。組織の設定を変更せず、テキスト版の手順をお使いください。'})
   }
+  if(kind==='custom'){
+    try{self.postMessage({rows:runCustom(SQL,inputs,sql)})}
+    catch(e){self.postMessage({message:e.message})}
+    return
+  }
   try {
-    const rows=inputs.map(data=>execute(SQL,data,sql,kind))
+    const rows=inputs.map(data=>execute(SQL,data,sql,kind,checkColumns))
     self.postMessage({rows})
   } catch {
     self.postMessage({message:'SQLite で実行できません。見本の表名、列名、出力の順序と型を確認してください。'})

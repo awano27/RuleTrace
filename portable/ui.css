@@ -3,6 +3,18 @@
 summary{cursor:pointer;font-size:13px;color:#3551d9}
 .quick .spread,.foot,.hgroup .actions{flex-wrap:wrap}
 .stepTitle{margin-top:22px;font-weight:650}
+.kitTable,.kit .labGrid{margin-top:18px}
+.kitTable .tablewrap{border:1px solid var(--line);border-radius:10px}
+.kitStep .body{display:flex;flex-direction:column}
+.kitStep details,.kitStep .spread{margin-top:15px}
+.kitStep details textarea{margin-top:10px;min-height:135px}
+.kitStep .body>textarea{min-height:98px;flex:1;font-size:13px}
+.kit .body p.kitWarn{color:#b3213d;margin-top:9px}
+.kit .bar{flex-wrap:wrap}
+.kit .panel:not(.kitStep) .spread>p{flex:1 1 260px}
+.kit .panel.body{padding-top:20px}.kit .panel.body>p{margin-top:9px}
+.kitTable td{font-variant-numeric:tabular-nums}
+@media(max-width:550px){.kitTable td,.kitTable th{font-size:11px;padding:9px 6px}.kitTable .chip{padding:3px 6px}}
 #copyStatus{display:block;color:#057d63;font-size:13px;margin-top:7px}
 #copyStatus:empty{display:none}#mDraft,#editor{margin-top:10px}
 #ghDraft{font-size:13px;line-height:1.65}

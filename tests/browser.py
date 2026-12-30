@@ -191,12 +191,99 @@ def verify_ui(browser,url):
     assert not unexpected,unexpected
     pg.close()
 
+def verify_concurrent_drafts(browser, url):
+    with browser.new_context() as ctx:
+        errors=[]
+        def open_tab():
+            page=ctx.new_page()
+            page.set_default_timeout(6000)
+            page.on("pageerror",lambda exc:errors.append(str(exc)))
+            page.goto(url)
+            expect(page.locator(".canvas")).to_be_visible()
+            return page
+
+        def go(page,act):
+            page.locator('button[data-act="'+act+'"]:visible').first.click()
+
+        def save(page,name):
+            go(page,"save")
+            page.fill("#testName",name)
+            page.uncheck("#toFile")
+            go(page,"persist")
+            expect(page.locator("#dialog")).not_to_be_visible()
+
+        first,second=open_tab(),open_tab()
+        save(first,"Draft A")
+        save(second,"Draft B")
+        for page in (first,second):
+            go(page,"nav:tests")
+            expect(page.locator(".item")).to_have_count(2)
+            expect(page.locator("#main")).to_contain_text("Draft A")
+            expect(page.locator("#main")).to_contain_text("Draft B")
+        second.once("dialog",lambda dlg:dlg.accept())
+        go(second,"delete:1")
+        expect(first.locator(".item")).to_have_count(1)
+        expect(first.locator("#main")).not_to_contain_text("Draft A")
+        go(first,"nav:board")
+        save(first,"Draft C")
+        expect(second.locator(".item")).to_have_count(2)
+        expect(second.locator("#main")).not_to_contain_text("Draft A")
+        go(first,"nav:sql")
+        go(first,"use")
+        correct=first.input_value("#editor")
+        go(first,"exec")
+        expect(first.locator(".overall.matched")).to_be_visible()
+        go(first,"nav:sql")
+        draft=correct.strip().rstrip(";")+" WHERE p.amount NOT IN (1739, 2199)"
+        first.fill("#editor",draft)
+        go(first,"nav:board")
+        expect(first.locator(".overall.matched")).to_have_count(0)
+        go(first,"nav:sql")
+        expect(first.locator("#editor")).to_have_value(draft)
+        go(first,"lang")
+        expect(first.locator("#editor")).to_have_value(draft)
+        go(first,"exec")
+        expect(first.locator(".trials .miss")).to_have_count(2)
+        go(first,"nav:sql")
+        go(first,"use")
+        go(first,"nav:board")
+        expect(first.locator(".overall.matched")).to_have_count(0)
+        go(first,"nav:sql")
+        expect(first.locator("#editor")).to_have_value(correct)
+        # Keep an edit made while an older response is still outstanding.
+        first.evaluate("""() => {
+            const nativeFetch=window.fetch
+            window.fetch=async (...args)=>{
+              const response=await nativeFetch(...args)
+              if(args[0]==='/api/inspect')await new Promise(done=>window.unblock=done)
+              return response
+            }
+        }""")
+        go(first,"exec")
+        first.wait_for_function("typeof window.unblock==='function'")
+        first.fill("#editor",draft)
+        first.evaluate("window.unblock()")
+        expect(first.locator('[data-act="exec"]')).to_be_enabled()
+        expect(first.locator("#editor")).to_have_value(draft)
+        go(first,"nav:lab")
+        go(first,"lab:run")
+        expect(first.locator(".labCard.fail")).to_have_count(1)
+        go(first,"lab:generate")
+        go(first,"lab:run")
+        expect(first.locator(".labCard.pass")).to_have_count(3)
+        go(first,"lab:cases")
+        go(first,"lab:run")
+        expect(first.locator(".labCard.fail")).to_have_count(1)
+        assert not errors,errors
+
+
 if __name__=="__main__":
     with build(ROOT) as app, sync_playwright() as pw:
         threading.Thread(target=app.serve_forever,daemon=True).start()
         b=pw.chromium.launch()
         try:
             verify_ui(b,"http://"+app.address)
+            verify_concurrent_drafts(b,"http://"+app.address)
             print("Chromium UI checks passed")
         finally:
             b.close()

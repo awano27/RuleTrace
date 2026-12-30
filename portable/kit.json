@@ -1,0 +1,14 @@
+{
+  "wrong": "SELECT booking_id,\n  CASE WHEN minutes_left > 2880 THEN 0 ELSE 25 END AS fee_rate\nFROM bookings;",
+  "fixed": "SELECT booking_id,\n  CASE WHEN minutes_left >= 2880 THEN 0 ELSE 25 END AS fee_rate\nFROM bookings;",
+  "ja": {
+    "summary": "予約の48時間前まで無料、以降25%。",
+    "m365": "次の架空のメモだけを使ってください。実際の会議やファイルは検索しないでください。\n「決定事項　予約の48時間前ちょうどを含め、それより早いキャンセルも無料。それより後は25%のキャンセル料。保留事項　通知メールの文面は未定。」\n決定したキャンセル条件だけを、1行の「予約の○時間前まで無料、以降○%。」の形式で返してください。説明や名前、リンクは不要です。",
+    "github": "架空の予約に対する読み取り専用の SQLite SELECT を修正してください。ファイルの参照や変更、実行、外部送信は行わず、この依頼文の中の情報だけを使ってください。\n予約の48時間前ちょうどを含め、それより早いキャンセルも無料です。それより後は25%です。\n表は bookings(booking_id TEXT, minutes_left INTEGER) です。出力は booking_id と整数の fee_rate の順です。\n次の SQL には境界の誤りがあります。1つの sql コードブロックに修正済みの SELECT を1文だけ返してください。\n\nSELECT booking_id,\n  CASE WHEN minutes_left > 2880 THEN 0 ELSE 25 END AS fee_rate\nFROM bookings;"
+  },
+  "en": {
+    "summary": "Cancellations are free at least 48 hours before the booking, otherwise 25%.",
+    "m365": "Use only these fictional notes. Do not search real meetings or files.\n\"Decision. Cancellations 48 hours or more before the booking are free. Later cancellations cost 25%. Pending. Wording of the email reminder.\"\nReturn only the agreed policy on one line using the form \"Cancellations are free at least N hours before the booking, otherwise X%.\" Omit names, links and commentary.",
+    "github": "Fix the following read-only SQLite SELECT for fictional bookings. Use only this request. Do not access or change files, execute code or send data elsewhere.\nCancellations at least 48 hours before a booking are free, including exactly 48 hours. Later cancellations incur a 25% fee.\nThe table is bookings(booking_id TEXT, minutes_left INTEGER). Return booking_id and the integer fee_rate, in that order.\nThe query has a boundary error. Return a single corrected SELECT in one sql code block.\n\nSELECT booking_id,\n  CASE WHEN minutes_left > 2880 THEN 0 ELSE 25 END AS fee_rate\nFROM bookings;"
+  }
+}

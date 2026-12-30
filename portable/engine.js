@@ -17,34 +17,21 @@ const portableEngine=(()=>{
     })
   }
   function analyze(sql,o){
-    const fields=o.kind==='cancel'?{minutes_left:'minutes'}:{amount:'payment',order_amount:'order'}
-    const terms=[],seen=new Set(),points=[]
-    let truncated=false
-    for(const match of sql.matchAll(new RegExp(limits.pattern,'gi'))){
-      let [,left,op,right]=match
-      if(/^\d+$/.test(left)){
-        ;[left,right]=[right,left]
-        op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op
-      }
-      const name=left.split('.').at(-1).trim().toLowerCase()
-      if(!Object.hasOwn(fields,name)||!/^\d+$/.test(right))continue
-      const field=fields[name],limit=Number(right),id=field+op+limit
-      if(seen.has(id))continue
-      if(terms.length>=limits.maxTerms){truncated=true;break}
-      seen.add(id)
-      terms.push({field,op,limit})
-    }
+    const names=o.kind==='cancel'?[['bookings','minutes_left','minutes']]:
+      [['orders','order_amount','order'],['payments','amount','payment']]
+    const analysis=scanPredicates(sql,names,limits),points=[]
+    const {terms}=analysis
     const saved=o.points||[],unique=new Set(saved.map(pointID))
     for(const p of saved)points.push({point:p,pinned:true})
     for(const {field,limit} of terms){
       for(const value of [limit-1,limit,limit+1]){
         const point={field,value}
-        if(value<0||unique.has(pointID(point)))continue
+        if(value<0||value>limits.maxValue||unique.has(pointID(point)))continue
         unique.add(pointID(point))
         points.push({point,pinned:false})
       }
     }
-    return {analysis:{terms,truncated,unavailable:[]},points}
+    return {analysis,points}
   }
   function options(o){
     if(!o || !['orders','cancel'].includes(o.kind) || !types[o.kind].includes(o.rule))throw Error('検証の種類と条件を確認してください。')
@@ -60,11 +47,45 @@ const portableEngine=(()=>{
     return out
   }
   const patterns=Object.fromEntries(Object.entries(sample.patterns).map(([k,v])=>[k,new RegExp(v,'i')]))
+  function meetingLines(text){
+    const clean=[]
+    text.normalize('NFKC').split(/\r\n|[\r\n\u0085\u2028\u2029]/).forEach((s,index)=>{
+      s=s.replace(/[*`]/g,'').replace(new RegExp(patterns.subtitle,'ig'),'').trim()
+      if(!s||patterns.timing.test(s))return
+      s=s.replace(patterns.bullet,'').trim()
+      if(!s)return
+      const prior=clean.at(-1),line=index+1
+      if(prior&&patterns.wrap.test(s)&&patterns.fee.test(s)&&patterns.cancel.test(prior.s)&&!patterns.fee.test(prior.s)){
+        prior.s+=' '+s
+        prior.endLine=line
+        return
+      }
+      clean.push({s,line})
+    })
+    return clean
+  }
+  function cancellation(s){
+    const ja=s.replace(/\s/g,'').match(patterns.deadline)
+    const en=s.match(patterns.englishDeadline),fee=s.match(patterns.fee)
+    if(!fee||s.match(/%|\bpercent\b/gi)?.length!==1||!num(+fee[1],1,100))return
+    if(s.match(/(?:時間|日)前|\b(?:hours?|days?)\b/gi)?.length!==1)return
+    const free=s.match(/無料|\bfree\b/i)
+    if(!free||fee.index<=free.index||!patterns.feeContext.test(s.slice(free.index+free[0].length)))return
+    let hours,exclusive
+    if(ja){
+      hours=Number(ja[1])*(ja[2]==='日'?24:1)
+      exclusive=ja[3]==='より前'
+    }else if(en&&/\bfree\b/i.test(s)){
+      hours=Number(en[2])*(/^day/i.test(en[3])?24:1)
+      exclusive=['more than','over','earlier than'].includes(en[1].toLowerCase())
+    }else return
+    if(num(hours,1,720))return {kind:'cancel',rule:exclusive?'exclusive':'inclusive',hours,fee:+fee[1]}
+  }
   function notes(text,source){
     if(!text.trim()||text.length>250000)throw Error('要約は1〜250,000文字で入力してください。')
     let candidates=[],pending=0,held=0,hold=false,structured=false,previous=0
     const conflicts=new Set()
-    const add=x=>candidates.push({...options({...x,source}),line:x.line})
+    const add=x=>candidates.push({...options({...x,source}),line:x.line,endLine:x.endLine})
     if(/^\s*(?:\{|\[\s*[\[{"\]])/.test(text)){
       structured=true
       let doc
@@ -74,8 +95,9 @@ const portableEngine=(()=>{
         if(n>12)throw Error('会議データの階層が深すぎます。')
         if(typeof v==='string')lines.push(v)
         else if(Array.isArray(v))v.forEach(i=>walk(i,n+1))
-        else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){
-          if(k==='actionItems'){pending++;continue}
+        else if(v&&typeof v==='object'&&(('status' in v&&!patterns.statusOK.test(String(v.status)))||v.approved===false||v.isDecision===false))lines.push('要確認')
+        else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v).sort(([a],[b])=>Number(b==='title')-Number(a==='title'))){
+          if(k==='actionItems'){if(x&&(!Array.isArray(x)||x.length))lines.push('要確認');continue}
           if(['value','meetingNotes','subpoints','subPoints','text','title','description','content','summary','decisions','notes','points','body','決定事項','decision','items'].includes(k))walk(x,n+1)
         }
       }
@@ -93,47 +115,50 @@ const portableEngine=(()=>{
       }else walk(doc,0)
       text=lines.join('\n')
     }
-    text.normalize('NFKC').split(/\r?\n/).forEach((s,i)=>{
-      const line=i+1
-      s=s.replace(/[*`]/g,'').replace(/^[-•# \[【\s]+/,'').trim()
-      if(!s)return
-      if(/^(決定事項|決定済み|確定|合意事項|Decision)/i.test(s)){hold=false;previous=0}
-      if(/^(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)/i.test(s))hold=true
-      if(patterns.rejectedHeading.test(s)){hold=true;held++}
-      if(hold){pending++;previous=0;return}
-      const cancel=patterns.cancel.test(s),compact=s.replace(/\s/g,'')
-      const h=compact.match(patterns.deadline),f=s.match(patterns.fee)
-      const unsupported=cancel&&(!h||!f||compact.split('時間前').length!==2||s.split('%').length!==2||!num(+h[1],1,720)||!num(+f[1],1,100))
-      const order=patterns.order.test(s)
-      const orderDetail=order||patterns.orderDetail.test(s),cancelDetail=cancel||patterns.cancelDetail.test(s)
-      if(patterns.rejected.test(s)){
-        if(previous&&(!orderDetail&&!cancelDetail||/上記|前述|直前|この案/.test(s))){
-          candidates=candidates.filter(x=>x.line!==previous)
-          pending++;held++
-        }
-        previous=0;pending++;held++;return
-      }
-      if(patterns.qualifier.test(s)||patterns.exception.test(s)||unsupported||(!cancel&&s.includes('%'))){
+    const issues=[]
+    for(const {s,line,endLine} of meetingLines(text)){
+      const has=k=>patterns[k].test(s)
+      const issue=reason=>{if(issues.length<30)issues.push({reason,line})}
+      if(has('acceptedHeading')){hold=false;previous=0}
+      if(has('pendingHeading'))hold=true
+      if(has('rejectedHeading')){hold=true;held++}
+      if(hold){pending++;previous=0;issue('pending');continue}
+      const order=has('order'),cancel=has('cancel')
+      const value=cancel&&cancellation(s)
+      const orderDetail=order||has('orderDetail'),cancelDetail=cancel||has('cancelDetail')
+      const rejected=has('rejected'),qualified=has('qualifier')||has('exception')
+      const unsupported=(cancel&&!value)||(!cancel&&has('fee'))
+      if(rejected||qualified||unsupported){
         const related=previous&&(candidates.at(-1).kind==='orders'?orderDetail:cancelDetail)
-        if(previous&&(related||(!orderDetail&&!cancelDetail&&patterns.continuation.test(s)))){
-          candidates=candidates.filter(x=>x.line!==previous)
+        let same=previous&&candidates.slice(-2).some(x=>x.line===previous&&x.kind==='orders'&&has(x.rule+'Store'))
+        if(previous&&cancelDetail&&candidates.at(-1).kind==='cancel'){
+          const prev=candidates.at(-1)
+          same=!value||Object.entries(value).every(([k,v])=>v===prev[k])
+        }
+        const refer=has('reference')||(!orderDetail&&!cancelDetail)
+        if(previous&&((rejected&&(refer||same))||(!rejected&&(related||(refer&&has('continuation')))))){
+          while(candidates.at(-1)?.line===previous)candidates.pop()
           pending++;held++
         }
-        previous=0;pending++;held++;return
+        issue(rejected?'rejected':qualified?'exception':'unsupported')
+        previous=0;pending++;held++;continue
       }
-      if(patterns.pending.test(s)){pending++;previous=0;return}
+      if(has('pending')){
+        if(previous&&has('reference')){
+          while(candidates.at(-1)?.line===previous)candidates.pop()
+          pending++;held++
+        }
+        pending++;previous=0;issue('pending');continue
+      }
       const start=candidates.length
-      if(order){
-        if(/注文(?:した|時の)?店(?:舗)?|購入店舗|受注店舗|order_store/i.test(s))add({kind:'orders',rule:'order',line})
-        if(/受け?取り?店(?:舗)?|pickup_store/i.test(s))add({kind:'orders',rule:'pickup',line})
-      }
-      if(cancel)add({kind:'cancel',rule:h[2]==='より前'?'exclusive':'inclusive',hours:+h[1],fee:+f[1],line})
+      if(order)for(const rule of ['order','pickup'])if(has(rule+'Store'))add({kind:'orders',rule,line,endLine})
+      if(value)add({...value,line,endLine})
       previous=candidates.length>start?line:0
-    })
+    }
     const result=new Map(candidates.map(o=>[[o.kind,o.rule,o.hours,o.fee].join('/'),o]))
     const counts={orders:0,cancel:0}
     for(const x of result.values())counts[x.kind]++
-    return {pending,held,structured,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1||conflicts.has(x.kind)}))}
+    return {pending,held,structured,issues,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1||conflicts.has(x.kind)}))}
   }
   function casesFor(o,points=[]){
     if(o.kind==='cancel'){
@@ -189,15 +214,8 @@ const portableEngine=(()=>{
     const extra=rest.length,duplicates=actual.length-new Set(actual.map(a=>a[0])).size
     return {missing,extra,amount,duplicates,ok:!(missing||extra||amount||duplicates)}
   }
-  function sqlText(s){
-    const fences=[...s.matchAll(/^[ \t]*```([^`\r\n]*)\r?\n([\s\S]*?)^[ \t]*```[ \t]*\r?$/gm)]
-    if(!fences.length)return s.trim()
-    const sql=fences.filter(f=>/^(sql|sqlite)$/i.test(f[1].trim()))
-    const blocks=sql.length?sql:fences.filter(f=>!f[1].trim()&&/^\s*select\s/i.test(f[2]))
-    if(blocks.length!==1)throw Error('検証する SQL を1つだけ貼り付けてください。')
-    return blocks[0][2].trim()
-  }
-  function evaluate(sql,kind,inputs){
+  const sqlText=singleSQL
+  function evaluate(sql,kind,inputs,checkColumns=false){
     return new Promise((resolve,reject)=>{
       let worker
       const unavailable='ブラウザーで検証処理を開始できません。配布用のテキスト手順も使えます。'
@@ -211,10 +229,10 @@ const portableEngine=(()=>{
       const timer=setTimeout(()=>finish({message:'検証が制限時間を超えたため中断しました。'}),5000)
       worker.onmessage=e=>finish(e.data)
       worker.onerror=e=>{e.preventDefault();finish({message:unavailable})}
-      worker.postMessage({sql,kind,inputs})
+      worker.postMessage({sql,kind,inputs,checkColumns})
     })
   }
-  async function inspect(o,input){
+  async function inspect(o,input,checkColumns=false){
     let sql
     if(o.mode==='same'){
       // Check syntax eligibility only. No SQL runs without a comparable fixture.
@@ -226,16 +244,27 @@ const portableEngine=(()=>{
     if(o.mode==='same')return {state:'same',sql,message:'同一店舗での受け取りに限定すると、2件の例では店舗の差を検証できません。',question:'注文店舗と受取店舗は常に同じですか？'}
     const {analysis,points}=analyze(sql,o)
     const cases=casesFor(o,points)
-    const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture))
+    const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture),checkColumns)
     const [{fixture,expected}]=cases
     const actual=rows[0],diff=compare(expected,actual)
     const probes=cases.slice(1).map((c,i)=>({...c,actual:rows[i+1],diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
     return {state:'review',fixture,expected,actual,diff,probes,analysis,suiteVersion:4,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
   }
+  async function inspectCustom(record,text){
+    const rules=customRules(sample.custom,limits)
+    const sql=rules.statement(text)
+    const {test,analysis}=rules.plan(record,sql)
+    const rows=await evaluate(sql,'custom',record)
+    // Sort serialized rows to preserve duplicate counts, types and NULL values.
+    const bag=rows=>JSON.stringify(rows.map(row=>JSON.stringify(row)).sort())
+    const checks=test.cases.map((c,i)=>({...c,actual:rows[i],ok:bag(c.expected)===bag(rows[i])}))
+    return {state:checks.every(c=>c.ok)?'pass':'fail',checks,analysis}
+  }
   async function api(route,body){
     if(route==='config')return sample
+    if(route==='custom')return inspectCustom(body.record,body.sql)
     if(route==='meeting')return notes(body.text,body.source)
-    if(route==='inspect')return inspect(options(body.options),body.sql)
+    if(route==='inspect')return inspect(options(body.options),body.sql,body.checkColumns===true)
     throw Error('単体版ではこの操作を利用できません。')
   }
   return {api,options,casesFor,sqlText,suggested}

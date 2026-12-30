@@ -8,7 +8,7 @@ def for_copilot(result,shared=None):
         return result
     info=result["analysis"]
     result["analysis"]=dict(comparisons=len(info["terms"]),truncated=info["truncated"],
-                            skipped=len(info["unavailable"]))
+                            skipped=len(info["unavailable"]),partial=info.get("partial",False))
     def visible(trial):
         allowed={r[-1] for r in trial["expected"]}
         trial["actual"]=[r[:-1]+[r[-1] if r[-1] in allowed else "?"] for r in trial["actual"]]
