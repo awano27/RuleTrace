@@ -48,7 +48,7 @@ def check(root,name,base=None):
             old=json.loads(git_view(root,base,name))
         except (ValueError,Problem):
             old={}
-        r["changedFields"]=[key for key in ("options","expected","tables","fixture","probes","known_wrong","target")
+        r["changedFields"]=[key for key in ("options","expected","tables","fixture","probes","boundaries","known_wrong","target")
                             if old.get("case",{}).get(key)!=rec["case"].get(key)]
         if old.get("approval")!=rec.get("approval"):
             r["changedFields"].append("approval")
@@ -149,6 +149,10 @@ def dispatch(root,a):
     case=make(opts,a.sql,schema)
     info=inspect(case,read_subject(root,a.sql))
     if a.out:
+        failed=[p["point"] for p in info.get("probes",[]) if "point" in p and not p["diff"]["ok"]]
+        if failed:
+            case=make(dict(opts,points=failed),a.sql,schema)
+            info["savedPoints"]=failed
         if not re.fullmatch(r"[\w./-]+\.draft\.json",a.out) or ".." in a.out or not (root/a.out).resolve().is_relative_to(root):
             raise Problem("新しい *.draft.json の相対パスを指定してください。")
         with (root/a.out).open("x",encoding="utf-8",newline="\n") as f:

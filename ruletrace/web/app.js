@@ -143,14 +143,59 @@ function diagram(){
  <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?'基本例の件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
 }
 const probeNames={base:'基本例',number:'同じ店舗で異なる注文番号',amount:'異なる決済金額',alternate:'別の店舗・番号と決済順',time:'期限から離れた時刻',
- small:'少額の決済（900円）',lower:'999円と1,000円',upper:'1,001円と100万円'}
+ small:'少額の決済（900円）',lower:'999円と1,000円',upper:'1,001円と100万円',boundary:'SQLの境界例'}
+const fields={payment:'決済金額',order:'注文金額',minutes:'予約までの時間'}
+const pointValue=(field,value)=>field==='minutes'?value.toLocaleString('ja-JP')+'分':yen(value)
+const pointLabel=p=>fields[p.field]+' '+pointValue(p.field,p.value)
+const boundaryRows=()=>res.probes?.filter(p=>p.point)||[]
+const newFailures=()=>boundaryRows().filter(p=>!p.diff.ok&&!p.pinned)
+function boundaryPanel(r){
+ const rows=boundaryRows(),a=r.analysis
+ if(!a||(!rows.length&&!a.terms.length))return ''
+ const failed=newFailures()
+ const summary=a.terms.map(t=>fields[t.field]+' '+t.op+' '+pointValue(t.field,t.limit)).join('、')
+ const omitted=a.unavailable.map(pointLabel)
+ return `<section class="boundary" aria-label="SQLの境界例">
+ <div class="spread"><div><h2>境界値の検証</h2><div class="meta">${esc(summary||'保存した値を修正後のSQLで再検証')}</div></div>
+ ${failed.length?button('pin','差異をテストに残す','save','btn mini'):rows.some(p=>p.pinned)?badge('保存済み '+rows.filter(p=>p.pinned).length+'件'):''}</div>
+ <div class="trials">${rows.map((p,i)=>`<button data-act="point:${i}" class="${p.diff.ok?'ok':'miss'}">${I(p.diff.ok?'check':'alarm')}${esc(pointLabel(p.point))}　${p.diff.ok?'一致':'差異'}${p.pinned?'・保存済み':''}</button>`).join('')}</div>
+ ${omitted.length?`<small>制約により未検証　${esc(omitted.join('、'))}</small>`:''}
+ ${a.truncated?'<small>検出した比較条件のうち先頭4件を検証しました。</small>':''}
+ </section>`
+}
+function pointChoice(pin){
+ const failed=newFailures()
+ const saved=opts.points||[]
+ if(!failed.length&&!saved.length)return ''
+ return `<div class="info">境界例にはSQL由来の数値を含みます。保存先と共有範囲を確認してください。</div>
+ ${saved.length?`<label class="option"><input type="checkbox" id="keepPoints" checked><span>保存済みの境界例を残す<small>${esc(saved.map(pointLabel).join('、'))}</small></span></label>`:''}
+ ${failed.length?`<label class="option"><input type="checkbox" id="pinPoints" ${pin?'checked':''}><span><b>今回差異が出た境界例を保存</b><small>${esc(failed.map(p=>pointLabel(p.point)).join('、'))}</small></span></label>`:''}`
+}
+function saveOptions(){
+ const selected={...opts}
+ const points=$('#keepPoints')?.checked?[...opts.points]:[]
+ if($('#pinPoints')?.checked)points.push(...newFailures().map(p=>p.point))
+ if(points.length>24)throw Error('保存できる境界例は24件までです。保存済みの例を外して新しいテストにしてください。')
+ if(points.length)selected.points=points
+ else delete selected.points
+ return selected
+}
+function applySavedPoints(selected){
+ if(!selected.points&&!opts.points)return
+ opts=selected
+ // Rebuild the comparisons when saved inputs are added or removed.
+ return run(false)
+}
+function sharePoints(){
+ return boundaryRows().length?`<label class="option"><input id="sharePoints" type="checkbox"><span><b>境界例の数値を依頼文に含める</b><small>SQL由来の金額・分数です。共有してよい値か確認してください。</small></span></label>`:''
+}
 function probeSummary(p){
  const d=p.diff
  const changes=[
-  d.amount&&(p.key==='time'?'料率差 ':'金額差 ')+d.amount+'件',
+  d.amount&&(p.fixture.bookings?'料率差 ':'金額差 ')+d.amount+'件',
   d.missing&&'欠落 '+d.missing+'件',d.extra&&'余分 '+d.extra+'件',d.duplicates&&'重複 '+d.duplicates+'件'
  ].filter(Boolean)
- return `${probeNames[p.key]}　期待 ${p.expected.length}件 / 実際 ${p.rows}件${changes.length?'　'+changes.join('・'):''}`
+ return `${p.point?pointLabel(p.point):probeNames[p.key]}　期待 ${p.expected.length}件 / 実際 ${p.rows}件${changes.length?'　'+changes.join('・'):''}`
 }
 function overall(r){
  const failures=r.probes.filter(p=>!p.diff.ok),count=failures.length+Number(!r.diff.ok)
@@ -158,14 +203,15 @@ function overall(r){
  const label=count?`全${total}例中${count}例に差異`:`全${total}例で一致`
  const detail=!r.diff.ok?'基本例の期待値とSQLの結果が異なります。':failures.length?
   '追加検証で差異　'+probeSummary(failures[0]):'今回の架空データで比較しました。'
- const skipped=r.skipped?.length?'　制約により未検証　'+r.skipped.map(k=>probeNames[k]).join('、'):''
- return `<div class="overall ${count?'failed':r.skipped?.length?'partial':'matched'}">
- <div role="status">${I(count?'alarm':r.skipped?.length?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
+ const skipped=(r.skipped?.length?'　制約により未検証　'+r.skipped.map(k=>probeNames[k]).join('、'):'')+
+  (r.analysis?.truncated?'　5件目以降の比較条件は境界例の生成対象外です。':'')
+ return `<div class="overall ${count?'failed':skipped?'partial':'matched'}">
+ <div role="status">${I(count?'alarm':skipped?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
  ${r.probes.length?button('probes','追加例を見る','arrow','quiet'):''}</div>`
 }
 function probeDetails(r){
  const output=rows=>rows.length?rows.map(row=>esc(row.slice(0,-1).join(' → '))+'　'+(row.length===2?row[1]+'%':yen(row[2]))).join('<br>'):'該当なし'
- return r.probes.map(p=>`<details class="probe" ${p.diff.ok?'':'open'}>
+ return r.probes.map(p=>`<details class="probe" ${p.diff.ok&&!r.expand?'':'open'}>
  <summary>${badge(p.diff.ok?'一致':'差異',p.diff.ok?'':'red',p.diff.ok?'check':'alarm')}${esc(probeSummary(p))}</summary>
  <div class="cols"><div><b>期待値</b><br>${output(p.expected)}</div><div><b>SQLの結果</b><br>${output(p.actual)}</div></div>
  <details><summary>架空の入力データを見る</summary><pre>${esc(JSON.stringify(p.fixture,null,2))}</pre></details></details>`).join('')
@@ -200,6 +246,7 @@ function board(){
  ${r.diff?overall(r):''}
  <section class="meeting">${box('note')}<div class="text"><div class="kicker">${picked?'選択した条件':'確認前の条件'}　·　${sources[opts.source]}${selectedNote?'　'+esc(selectedNote):''}</div><p>${esc(describe(opts))}</p></div>
  ${button('rules','条件を確認','edit','quiet')}</section>
+ ${boundaryPanel(r)}
  ${r.message?`<div class="panel status"><h3>${stateNames[r.state]||'未検証'}</h3><p>${esc(r.message)}</p></div>`:
  `${isOrder()?diagram():''}${cases()}`}
  <div class="spread bottom-note"><span>${r.state==='same'?'この制約は保留として保存できます。':r.message?'実行できる条件に変更してください。':offline?(sqlOverride==null?'見本SQLでの比較です。実際のSQLは「SQL を貼り付け」から確認できます。':'貼り付けたSQLを架空データで検証しました。'):'架空データでの比較です。共有テストの仮承認は端末で行います。'}</span><div class="actions">${r.question?button('question','質問を書き出す','save','quiet')+button('save',r.state==='same'?'制約を保存':'テストを保存','save'):button('rules','条件を見直す','edit')}</div></div>`
@@ -291,12 +338,13 @@ function download(name,text){
  const a=document.createElement('a');a.href=url;a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
-function saveDialog(){
- if(offline)return portableUI.save()
+function saveDialog(pin=false){
+ if(offline)return portableUI.save(pin)
  if(!res.fixture&&res.state!=='same')throw new Error('実行できる条件を選んでください。')
  modal('テストを保存',`<p>${esc(describe(opts))}</p>
  <div class="info">この端末のブラウザーに条件とSQLの参照先を保存します。会議原文と編集中のSQLは保存しません。再実行時は対象ファイルを読み直します。</div>
  <label class="field" for="testName">テスト名（個人情報を含めないでください）</label><input id="testName" maxlength="64" value="${esc(title(opts))}">
+ ${pointChoice(pin)}
  <label class="option"><input type="checkbox" id="toFile" checked><span><b>共有用の下書きもダウンロード</b></span></label>
  ${res.state==='same'||opts.mode==='unconfirmed'?'<p>保留中です。制約を確認してから再度比較してください。</p>':`<p>共有時は下書きをプロジェクト直下に移し、以下を実行します。</p><pre>python -m ruletrace approve ${opts.kind}.draft.json --out ${opts.kind}.rule.json</pre>`}`,
  button('close','キャンセル')+button('persist','保存する','save','btn primary'))
@@ -304,13 +352,15 @@ function saveDialog(){
 async function persist(){
  const name=$('#testName').value.trim()
  if(!name)throw new Error('テスト名が必要です。個人情報は含めないでください。')
- const rec=await api('draft',{options:opts,answer:picked?opts.rule:'hold'})
+ const selected=saveOptions(),form=$('#testName')
+ const rec=await api('draft',{options:selected,answer:picked?selected.rule:'hold'})
+ if(!form.isConnected)return
  if(!rec.digest)throw new Error(rec.message)
- const item={name,opts,picked:picked&&res.state!=='same',target:rec.case.target,digest:rec.digest,time:new Date().toLocaleString('ja-JP')}
+ const item={name,opts:selected,picked:picked&&res.state!=='same',target:rec.case.target,digest:rec.digest,time:new Date().toLocaleString('ja-JP')}
  const next=[item,...saved]
  localStorage.setItem(storageKey,JSON.stringify(next));saved=next
  if($('#toFile').checked)download(opts.kind+'.draft.json',JSON.stringify(rec,null,2)+'\n')
- close();nav();toast('テスト一覧に保存しました')
+ close();nav();await applySavedPoints(selected);toast('テスト一覧に保存しました')
 }
 function listing(){
  const tests=view==='tests'
@@ -332,13 +382,18 @@ function editor(){
  <section class="panel"><div class="bar"><h2>選択した条件に沿うSQL案</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p><pre id="suggest">${esc(res.suggested||(opts.pairs?'手動で組を指定した場合、SQL案の生成は行いません。':'比較条件を選び直してください。'))}</pre>
  ${res.suggested?`<div class="actions">${button('use','エディターに反映','edit')}${button('copy-sql','コピー','copy')}</div>`:''}</div></section>`
 }
-function comparisonPrompt(){
+function comparisonPrompt(share=false){
  if(opts.pairs||opts.cardinality==='1:N'||(isOrder()&&cfg.customSchema))
   return '手動指定の組・分割決済・独自スキーマは、この依頼文で再現できません。compare_sql は実行せず、必要な条件を確認してください。'
  const params={sql_path:cfg.targets[opts.kind],kind:opts.kind,rule:opts.rule,mode:opts.mode}
  if(!isOrder())Object.assign(params,{hours:opts.hours,fee:opts.fee})
+ const rows=boundaryRows()
+ const priority=rows.filter(p=>p.pinned||!p.diff.ok)
+ const points=(priority.length?priority:rows).map(p=>p.point)
+ if(share&&points.length)params.points=points.slice(0,24)
  const context=sqlOverride!=null?'画面の入力SQLは含みません。登録済みのファイルを比較してください。':''
- return `RuleTrace の compare_sql を次の引数で実行し、架空例の差異を説明してください。${context}判定や書き込みは保留してください。\n${JSON.stringify(params)}`
+ const detail=share&&points.length?'指定した境界例について、修正案と回帰テストを提示してください。'+(points.length>24?'先頭24件だけを指定しています。':''):''
+ return `RuleTrace の compare_sql を次の引数で実行し、架空例の差異を説明してください。${context}${detail}判定や書き込みは保留してください。\n${JSON.stringify(params)}`
 }
 function copilot(){
  if(offline)return portableUI.guide()
@@ -354,7 +409,8 @@ function copilot(){
  <p>1　Work IQ で、権限のある会議から確定した仕様だけを抽出します。</p>
  <p>2　meeting_rules で規則の候補を整理し、compare_sql で架空例を比較します。結果の JSON は「会議を取り込む」から読み込めます。</p>
  <p>3　人が端末で仮承認したテストを replay_rule で実行します。</p>
- </div><pre id="comparisonPrompt">${esc(comparisonPrompt())}</pre>${button('copy-prompt','検証依頼の例をコピー','copy')}</div>`
+ </div>${sharePoints()}<pre id="comparisonPrompt">${esc(comparisonPrompt())}</pre>${button('copy-prompt','検証依頼の例をコピー','copy')}</div>`
+ if($('#sharePoints'))$('#sharePoints').onchange=e=>$('#comparisonPrompt').textContent=comparisonPrompt(e.target.checked)
 }
 
 async function action(act){
@@ -380,6 +436,11 @@ async function action(act){
  if(cmd==='apply'||cmd==='hold')return choose(cmd==='hold')
  if(cmd==='inputs')return inputs()
  if(cmd==='save')return saveDialog()
+ if(cmd==='pin')return saveDialog(true)
+ if(cmd==='point'){
+  const p=boundaryRows()[Number(n)]
+  return modal('境界例の比較',probeDetails({probes:[p],expand:true}),button('close','閉じる')+(!p.diff.ok&&!p.pinned?button('pin','差異をテストに残す','save','btn primary'):''))
+ }
  if(cmd==='persist')return persist()
  if(cmd==='rerun')return run()
  if(cmd==='question'){

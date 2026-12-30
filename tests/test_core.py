@@ -192,6 +192,51 @@ class EngineTests(unittest.TestCase):
             self.assertEqual("small" in result["skipped"],role=="payments")
             self.assertEqual(result["state"],"pass" if role=="payments" else "fail")
 
+    def test_sql_boundaries_detect_real_failures_only(self):
+        for rule,sql in [("order",RIGHT),("pickup",WRONG)]:
+            c=make({"rule":rule},"x.sql")
+            for expr,missing in [("p.amount <> 1739",[1739]),("p.amount >= 1739",[1738]),
+                                 ("1739 < p.amount",[1738,1739]),("o.order_amount != 1739",[1739]),
+                                 ("p.amount >= 5000",[4999]),("p.amount < 3000",[3000,3001])]:
+                r=assess(c,sql+" WHERE "+expr,True)
+                pts=[p for p in r["probes"] if "point" in p]
+                limit=int(re.search(r"\d+",expr)[0])
+                self.assertEqual([p["point"]["value"] for p in pts],[limit-1,limit,limit+1])
+                self.assertTrue(all(len(p["expected"])==1 for p in pts))
+                self.assertEqual([p["point"]["value"] for p in pts if not p["diff"]["ok"]],missing)
+                if expr.endswith("<> 1739"):
+                    self.assertTrue(r["diff"]["ok"] and all(p["diff"]["ok"] for p in r["probes"] if "point" not in p))
+                self.assertEqual(r["state"],"fail")
+            r=assess(c,sql+" WHERE p.amount >= 0",True)
+            self.assertTrue(r["allMatch"])
+            self.assertEqual([p["point"]["value"] for p in r["probes"] if "point" in p],[0,1])
+            self.assertEqual(assess(c,sql+" WHERE p.amount > 13.75")["analysis"]["terms"],[])
+            decimal=assess(c,sql+" WHERE p.amount=123.45",True)
+            self.assertEqual(decimal["analysis"]["terms"],[])
+            self.assertEqual(decimal["state"],"fail")
+            limited=assess(c,sql+" WHERE "+" AND ".join(f"p.amount > {n}" for n in range(10,80,10)))
+            self.assertTrue(limited["analysis"]["truncated"])
+            self.assertEqual(len(limited["analysis"]["terms"]),4)
+        c=make(dict(kind="cancel",rule="inclusive"),"c.sql")
+        q="SELECT booking_id, CASE WHEN minutes_left=2173 THEN 50 WHEN minutes_left >= 1440 THEN 0 ELSE 50 END FROM bookings"
+        r=assess(c,q,True)
+        self.assertEqual(r["state"],"fail")
+        self.assertEqual([p["point"] for p in r["probes"] if not p["diff"]["ok"]],[{"field":"minutes","value":2173}])
+
+    def test_boundary_constraints_and_input_validation(self):
+        schema=deepcopy(DEFAULT)
+        schema["constraints"].append(dict(table="payments",kind="range",cols=["amount"],min=2000,max=9999,confirmed=True,source="human"))
+        c=make({},"q.sql",schema)
+        r=assess(c,RIGHT+" WHERE p.amount <> 1739",True)
+        self.assertEqual(len(r["analysis"]["unavailable"]),3)
+        self.assertIn("boundary",r["skipped"])
+        self.assertTrue(all(not any(violations(schema,p["fixture"])) for p in r["probes"]))
+        pt={"field":"payment","value":1739}
+        with self.assertRaises(Problem):make(dict(points=[pt]),"q.sql",schema)
+        for bad in [[],[pt,pt],[dict(pt,value=True)],[dict(pt,value=-1)],[dict(pt,value=10**13)],
+                    [dict(pt,field="minutes")],[dict(pt,expected=[])],[dict(pt,value=n) for n in range(25)]]:
+            with self.assertRaises(Problem):make(dict(points=bad),"q.sql")
+
     def test_constraints_and_hold(self):
         schema=deepcopy(DEFAULT)
         def constraint(kind,cols,**kw):
@@ -319,6 +364,30 @@ class WorkflowTests(unittest.TestCase):
         bad["case"]["expected"][0][1]="P2"
         self.assertEqual(safe_result(replay,self.root,bad)["state"],"review")
         self.assertEqual(encode(draft(RULE["case"])),encode(draft(make({"source":"sample"},"examples/fixed.sql"))))
+
+    def test_boundary_draft_approval_and_replay(self):
+        broken=RIGHT+" WHERE p.amount <> 1739"
+        self.sql.write_text(broken,"utf-8")
+        a=SimpleNamespace(draft="boundary.draft.json",out="saved.rule.json")
+        r=subprocess.run([sys.executable,"-B","-m","ruletrace","--root",str(self.root),"compare",
+                          "--sql","examples/fixed.sql","--out",a.draft],cwd=ROOT,capture_output=True)
+        self.assertEqual(r.returncode,2,r.stderr)
+        record=json.loads((self.root/a.draft).read_text("utf-8"))
+        self.assertEqual(record["case"]["options"]["points"],[dict(field="payment",value=1739)])
+        self.assertNotIn("WHERE",encode(record))
+        self.sql.write_text(RIGHT,"utf-8")
+        with contextlib.redirect_stdout(io.StringIO()),patch.object(sys.stdin,"isatty",return_value=True), \
+              patch.object(sys.stdout,"isatty",return_value=True),patch("builtins.input",side_effect=["1","fixture","DEMO","SAVE"]):
+            self.assertEqual(confirm(self.root,a)["state"],"pass")
+        corrected=check(self.root,a.out)
+        self.assertTrue(corrected["probes"][-1]["pinned"])
+        self.assertEqual(corrected["state"],"pass")
+        self.sql.write_text(broken,"utf-8")
+        self.assertEqual(check(self.root,a.out)["state"],"fail")
+        bad=json.loads((self.root/a.out).read_text("utf-8"))
+        bad["case"]["boundaries"][0]["expected"]=[]
+        bad["digest"]=bad["approval"]["digest"]=stamp(bad["case"])
+        self.assertEqual(safe_result(verify,bad)["state"],"review")
 
     @unittest.skipUnless(shutil.which("git"),"git required")
     def test_git_baseline(self):

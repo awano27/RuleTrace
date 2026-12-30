@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ruletrace-local"
-version = "0.1.2"
+version = "0.2.0"
 description = "Turn meeting decisions into local executable SQL regression cases."
 requires-python = ">=3.11"
 license = {text = "MIT"}

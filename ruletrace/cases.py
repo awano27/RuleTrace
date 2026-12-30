@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from . import VERSION, Problem
+from . import boundaries
 from .engine import BOOK, DEFAULT, ROLES, alternatives, compare, examples, execute, statement, validate_schema, violations
 from .meeting import ORIGINS
 
@@ -40,6 +41,8 @@ def clean(opts):
         if kind!="orders" or opts["pairs"] not in ("00","10","01","20","02","12","21"):
             raise Problem("決済の指定は1対1にしてください。","review")
         fixed["pairs"]=opts["pairs"]
+    if "points" in opts:
+        fixed["points"]=boundaries.checked(opts["points"],kind)
     return fixed
 
 def synthetic(opts, tables, avoid=()):
@@ -102,9 +105,17 @@ def make(opts, path, schema=None, avoid=()):
                   for i,v in enumerate(opts["pairs"]) if v!="0"]
         if compare(expected,oracle({**opts,"rule":rejected},data))["ok"]:
             rejected=opts["rule"]
-    return dict(format=1,options=opts,target=path,tables=tables,fixture=data,
+    result=dict(format=1,options=opts,target=path,tables=tables,fixture=data,
                 expected=expected,known_wrong=rejected,probes=probes,
                 output=["left_id","right_id","amount"] if kind=="orders" else ["booking_id","fee_rate"])
+    if opts.get("points"):
+        result.update(format=2,boundaries=[])
+        for point in opts["points"]:
+            trial=boundaries.generate(data,tables,oracle(opts,data),point)
+            if trial is None:
+                raise Problem("保存した境界例と現在の制約が一致しません。","review")
+            result["boundaries"].append(dict(point=point,fixture=trial,expected=oracle(opts,trial)))
+    return result
 
 def check_path(root, name, suffix=".sql"):
     if not isinstance(name,str) or "\\" in name or any(v in name for v in [":","\0",".."]) or name.startswith("/"):
@@ -213,11 +224,30 @@ def assess(case, sql, confirmed=False):
         got=execute(schema,fixture,sql,kind)
         probe_results.append(dict(key=key,fixture=fixture,expected=wanted,actual=visible_rows(fixture,got),
                                   diff=compare(wanted,got),rows=len(got)))
+    terms,points,truncated=boundaries.analyze(sql,kind,schema)
+    saved=opts.get("points",[])
+    links=oracle(opts,data)
+    unavailable=[]
+    for point in saved+[p for p in points if p not in saved]:
+        fixture=boundaries.generate(data,schema,links,point)
+        if fixture is None:
+            if point in saved:
+                raise Problem("保存した境界例を再現できません。","review")
+            unavailable.append(point)
+            continue
+        wanted=oracle(opts,fixture)
+        got=execute(schema,fixture,sql,kind)
+        probe_results.append(dict(key="boundary",point=point,pinned=point in saved,
+                                  fixture=fixture,expected=wanted,actual=visible_rows(fixture,got),
+                                  diff=compare(wanted,got),rows=len(got)))
+    if unavailable:
+        skipped.append("boundary")
     ok=diff["ok"] and all(p["diff"]["ok"] for p in probe_results)
     active=confirmed and opts["mode"]!="unconfirmed"
     state=("pass" if ok else "fail") if active else "review"
     return dict(state=state,rule=summary(opts),actual=visible_rows(data,actual),expected=expected,fixture=data,diff=diff,
-                probes=probe_results,allMatch=ok,suiteVersion=3,skipped=skipped,
+                probes=probe_results,allMatch=ok,suiteVersion=4,skipped=skipped,
+                analysis=dict(terms=terms,truncated=truncated,unavailable=unavailable),
                 catchesWrong=True,version=VERSION,sqlite=sqlite3.sqlite_version,db=opts["db"],
                 engine="SQLite",scope="承認テスト" if active else "候補の比較",origin=opts["origin"],
                 limits={"rowsPerTable":2 if kind=="orders" else 4,"searchSeconds":0.5},
@@ -263,7 +293,7 @@ def draft(case,answer="hold"):
 def verify(record):
     c=record["case"]
     approval=record.get("approval") or {}
-    if ("reason" in c or record["version"]!=1 or c["format"]!=1 or record.get("digest")!=stamp(c)
+    if ("reason" in c or record["version"]!=1 or c["format"] not in (1,2) or record.get("digest")!=stamp(c)
             or record.get("answer")!=c["options"]["rule"]
             or not all(approval.get(k) for k in ("account","reference","date"))
             or approval.get("digest")!=stamp(c)):

@@ -1,0 +1,6 @@
+{
+  "maxTerms": 4,
+  "maxSaved": 24,
+  "maxValue": 1000000000000,
+  "pattern": "(?:^|\\b(?:where|when|and|or|not)\\s+|\\()\\s*([a-z_][a-z0-9_]*(?:\\s*\\.\\s*[a-z_][a-z0-9_]*)?|[0-9]{1,12})\\s*(<=|>=|<>|!=|==|=|<|>)\\s*([a-z_][a-z0-9_]*(?:\\s*\\.\\s*[a-z_][a-z0-9_]*)?|[0-9]{1,12})(?=\\s*(?:$|;|\\)|\\b(?:and|or|then|order|union|when|else|end)\\b))"
+}

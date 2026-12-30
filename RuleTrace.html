@@ -147,6 +147,13 @@ textarea.code{min-height:185px;background:#14223d;color:#e5ecff;padding:18px;lin
 .option .original{margin:0 0 6px;overflow-wrap:anywhere;color:var(--muted);white-space:pre-wrap}
 .option .assumption{color:#8a5008}
 @media(max-width:730px){.overall{padding:12px 14px;gap:4px}.overall [role=status]{gap:4px 9px}.overall button{margin-left:auto}.probe .cols{gap:8px}}
+.boundary{padding:16px 20px;margin-bottom:18px;background:#fff;border:1px solid var(--line);border-radius:13px}
+.boundary h2{font-size:15px}.boundary .spread,.trials{flex-wrap:wrap}
+.boundary .meta{font-variant-numeric:tabular-nums;margin-top:3px;overflow-wrap:anywhere}
+.trials{display:flex;gap:8px;margin-top:13px}.trials button{border-radius:7px;font-size:12px;padding:7px 10px;white-space:normal;text-align:left}
+.trials button:hover{box-shadow:0 0 0 2px var(--blue)}
+.trials .miss{color:#aa243a;background:var(--pink)}.trials .ok{color:#106d57;background:var(--mint)}
+.trials .i{width:15px;height:15px;flex:none}.boundary small{display:block;color:#815215;margin-top:9px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .quick{background:#f3f6ff;border:1px solid #dfe6fc;padding:15px 16px;border-radius:12px}
@@ -243,7 +250,7 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></template>
-<script type="application/json" id="sample">{"version": "0.2.2", "workspace": "portable", "amounts": {"small": [900, 7100], "lower": [999, 1000], "upper": [1001, 1000000]}, "patterns": {"pending": "未定|未確定|検討|次回|保留|要確認|見送り|廃止|未決|疑問|提案|暫定|予定|確認する|不明|[?]", "qualifier": "ない|なく|なかっ|ません|ずに|せず|使わず|用いず|含めず|除[くきい外]|例外|ただし|但し|けれど|以外|のみ|だけ|限定|場合|会員|特別|特例|不可|使うな|無効|禁止|不要|不使用|非使用|未使用|不採用|対象外|やめる|異なる|別途|一部|できぬ|分割決済", "continuation": "^(?:[※・:】\\]\\s]*)?(?:ただし|但し|例外|なお|特例|特別|注文番号|決済番号|会員)|を除[くきい外]|は対象外", "orderDetail": "注文店舗|受け?取り?店舗|注文番号|order_no|order_store|pickup_store", "cancelDetail": "予約|有料|料率|%|全額|半額|満額|当日|前日", "rejected": "却下|撤回|否決|棄却|取り下げ|取下げ|取りやめ|見送る|白紙|破棄", "rejectedHeading": "^(却下|否決|棄却|撤回|不採用)(事項|した案|案|項目)?[：:】\\] ]*$", "exception": "全額|満額|半額|当日(?:は|のみ|の取消|キャンセル)|前日(?:は|のみ|の取消|キャンセル)", "order": "決済|照合|突合|紐付|ひも付|照らし|結合|支払|payment", "cancel": "キャンセル|取消|無料|cancel", "deadline": "(?\u003c![0-9.\\-])([0-9]{1,3})時間前(まで|以前|より前)(?:は|なら|のキャンセルは)?無料", "fee": "(?\u003c![0-9.\\-])([0-9]{1,3})\\s*%"}, "targets": {"orders": "ruletrace/samples/orders.sql", "cancel": "ruletrace/samples/cancel.sql"}, "sql": {"orders": "SELECT o.order_id, p.payment_id, p.amount\nFROM orders o\nJOIN payments p\n  ON p.pay_store = o.pickup_store\n AND p.ref_no = o.order_no;\n", "cancel": "SELECT booking_id,\n       CASE WHEN minutes_left > 1440 THEN 0 ELSE 50 END AS fee_rate\nFROM bookings;\n"}, "meeting": "決定事項\n注文番号は店舗ごとに採番する。決済は注文店舗と注文番号で照合する。\n別店舗での受け取りを許可する。\nキャンセルは予約日時の24時間前まで無料、それ以降は50%のキャンセル料とする。\n保留事項\n予約日時を過ぎた場合の扱いは次回確認する。\n", "prompt": "この会議で明確に決まった仕様だけを抜き出してください。人名、顧客名、会議名、URL、社内の識別子、発言原文は含めないでください。\n以下の書式で全条件を正確に表せる場合に限り、1行ずつ書いてください。例の値を補わず、会議の実際の条件を使ってください。\n否定や例外、会員別の条件、複数の料率、注文番号を使うか不明な決定は、条件全体を「保留」としてください。例外を省いたり、否定から逆の条件を推測したりしないでください。\n\n決済は注文店舗と注文番号で照合する。\n決済は受取店舗と注文番号で照合する。\n予約の○時間前まで無料。それ以降のキャンセル料は○%。\n予約の○時間前より前は無料。それ以降のキャンセル料は○%。\n\nちょうど期限に無料なら「まで」、有料なら「より前は」とします。未決・不明な条件には「保留」とだけ書き、矛盾する決定があれば両方の行を出してください。該当する決定がなければ「該当なし」とだけ書いてください。\n"}</script>
+<script type="application/json" id="sample">{"version": "0.3.0", "workspace": "portable", "boundaries": {"maxTerms": 4, "maxSaved": 24, "maxValue": 1000000000000, "pattern": "(?:^|\\b(?:where|when|and|or|not)\\s+|\\()\\s*([a-z_][a-z0-9_]*(?:\\s*\\.\\s*[a-z_][a-z0-9_]*)?|[0-9]{1,12})\\s*(\u003c=|>=|\u003c>|!=|==|=|\u003c|>)\\s*([a-z_][a-z0-9_]*(?:\\s*\\.\\s*[a-z_][a-z0-9_]*)?|[0-9]{1,12})(?=\\s*(?:$|;|\\)|\\b(?:and|or|then|order|union|when|else|end)\\b))"}, "amounts": {"small": [900, 7100], "lower": [999, 1000], "upper": [1001, 1000000]}, "patterns": {"pending": "未定|未確定|検討|次回|保留|要確認|見送り|廃止|未決|疑問|提案|暫定|予定|確認する|不明|[?]", "qualifier": "ない|なく|なかっ|ません|ずに|せず|使わず|用いず|含めず|除[くきい外]|例外|ただし|但し|けれど|以外|のみ|だけ|限定|場合|会員|特別|特例|不可|使うな|無効|禁止|不要|不使用|非使用|未使用|不採用|対象外|やめる|異なる|別途|一部|できぬ|分割決済", "continuation": "^(?:[※・:】\\]\\s]*)?(?:ただし|但し|例外|なお|特例|特別|注文番号|決済番号|会員)|を除[くきい外]|は対象外", "orderDetail": "注文店舗|受け?取り?店舗|注文番号|order_no|order_store|pickup_store", "cancelDetail": "予約|有料|料率|%|全額|半額|満額|当日|前日", "rejected": "却下|撤回|否決|棄却|取り下げ|取下げ|取りやめ|見送る|白紙|破棄", "rejectedHeading": "^(却下|否決|棄却|撤回|不採用)(事項|した案|案|項目)?[：:】\\] ]*$", "exception": "全額|満額|半額|当日(?:は|のみ|の取消|キャンセル)|前日(?:は|のみ|の取消|キャンセル)", "order": "決済|照合|突合|紐付|ひも付|照らし|結合|支払|payment", "cancel": "キャンセル|取消|無料|cancel", "deadline": "(?\u003c![0-9.\\-])([0-9]{1,3})時間前(まで|以前|より前)(?:は|なら|のキャンセルは)?無料", "fee": "(?\u003c![0-9.\\-])([0-9]{1,3})\\s*%"}, "targets": {"orders": "ruletrace/samples/orders.sql", "cancel": "ruletrace/samples/cancel.sql"}, "sql": {"orders": "SELECT o.order_id, p.payment_id, p.amount\nFROM orders o\nJOIN payments p\n  ON p.pay_store = o.pickup_store\n AND p.ref_no = o.order_no;\n", "cancel": "SELECT booking_id,\n       CASE WHEN minutes_left > 1440 THEN 0 ELSE 50 END AS fee_rate\nFROM bookings;\n"}, "meeting": "決定事項\n注文番号は店舗ごとに採番する。決済は注文店舗と注文番号で照合する。\n別店舗での受け取りを許可する。\nキャンセルは予約日時の24時間前まで無料、それ以降は50%のキャンセル料とする。\n保留事項\n予約日時を過ぎた場合の扱いは次回確認する。\n", "prompt": "この会議で明確に決まった仕様だけを抜き出してください。人名、顧客名、会議名、URL、社内の識別子、発言原文は含めないでください。\n以下の書式で全条件を正確に表せる場合に限り、1行ずつ書いてください。例の値を補わず、会議の実際の条件を使ってください。\n否定や例外、会員別の条件、複数の料率、注文番号を使うか不明な決定は、条件全体を「保留」としてください。例外を省いたり、否定から逆の条件を推測したりしないでください。\n\n決済は注文店舗と注文番号で照合する。\n決済は受取店舗と注文番号で照合する。\n予約の○時間前まで無料。それ以降のキャンセル料は○%。\n予約の○時間前より前は無料。それ以降のキャンセル料は○%。\n\nちょうど期限に無料なら「まで」、有料なら「より前は」とします。未決・不明な条件には「保留」とだけ書き、矛盾する決定があれば両方の行を出してください。該当する決定がなければ「該当なし」とだけ書いてください。\n"}</script>
 <script type="text/plain" id="runner">
 // We are modularizing this manually because the current modularize setting in Emscripten has some issues:
 // https://github.com/kripken/emscripten/issues/5820
@@ -539,6 +546,48 @@ const portableEngine=(()=>{
   const workerURL=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}))
   const types={orders:['order','pickup'],cancel:['inclusive','exclusive']}
   const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
+  const limits=sample.boundaries
+  const pointID=p=>p.field+'/'+p.value
+  function checked(points,kind){
+    const fields=kind==='cancel'?['minutes']:['payment','order']
+    if(!Array.isArray(points)||!num(points.length,1,limits.maxSaved))throw Error('保存する境界例は1～24件にしてください。')
+    const seen=new Set()
+    return points.map(p=>{
+      if(!p||Object.keys(p).length!==2||!fields.includes(p.field)||!num(p.value,0,limits.maxValue)||seen.has(pointID(p)))throw Error('境界例の項目・値・重複を確認してください。')
+      seen.add(pointID(p))
+      return {field:p.field,value:p.value}
+    })
+  }
+  function analyze(sql,o){
+    const fields=o.kind==='cancel'?{minutes_left:'minutes'}:{amount:'payment',order_amount:'order'}
+    const terms=[],seen=new Set(),points=[]
+    let truncated=false
+    for(const match of sql.matchAll(new RegExp(limits.pattern,'gi'))){
+      let [,left,op,right]=match
+      if(/^\d+$/.test(left)){
+        ;[left,right]=[right,left]
+        op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op
+      }
+      const name=left.split('.').at(-1).trim().toLowerCase()
+      if(!Object.hasOwn(fields,name)||!/^\d+$/.test(right))continue
+      const field=fields[name],limit=Number(right),id=field+op+limit
+      if(seen.has(id))continue
+      if(terms.length>=limits.maxTerms){truncated=true;break}
+      seen.add(id)
+      terms.push({field,op,limit})
+    }
+    const saved=o.points||[],unique=new Set(saved.map(pointID))
+    for(const p of saved)points.push({point:p,pinned:true})
+    for(const {field,limit} of terms){
+      for(const value of [limit-1,limit,limit+1]){
+        const point={field,value}
+        if(value<0||unique.has(pointID(point)))continue
+        unique.add(pointID(point))
+        points.push({point,pinned:false})
+      }
+    }
+    return {analysis:{terms,truncated,unavailable:[]},points}
+  }
   function options(o){
     if(!o || !['orders','cancel'].includes(o.kind) || !types[o.kind].includes(o.rule))throw Error('検証の種類と条件を確認してください。')
     const out={kind:o.kind,rule:o.rule,mode:o.mode??'any',source:o.source??'manual',hours:o.hours??24,fee:o.fee??50,cardinality:o.cardinality??'1:1'}
@@ -549,6 +598,7 @@ const portableEngine=(()=>{
       if(o.kind!=='orders'||!['00','01','10','02','20','12','21'].includes(o.pairs))throw Error('決済の指定を確認してください。')
       out.pairs=o.pairs
     }
+    if(o.points!==undefined)out.points=checked(o.points,o.kind)
     return out
   }
   const patterns=Object.fromEntries(Object.entries(sample.patterns).map(([k,v])=>[k,new RegExp(v,'i')]))
@@ -627,13 +677,14 @@ const portableEngine=(()=>{
     for(const x of result.values())counts[x.kind]++
     return {pending,held,structured,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1||conflicts.has(x.kind)}))}
   }
-  function casesFor(o){
+  function casesFor(o,points=[]){
     if(o.kind==='cancel'){
       const t=o.hours*60
       const trial=(key,bookings)=>({key,fixture:{bookings},
         expected:bookings.map(([id,v])=>[id,v>t||(v===t&&o.rule==='inclusive')?0:o.fee])})
       return [trial('base',[t+1,t,t-1,0].map((v,i)=>['B'+(i+1),v])),
-              trial('time',[['B5',t*2+17],['B6',Math.floor(t/2)],['B7',1],['B8',t+30]])]
+              trial('time',[['B5',t*2+17],['B6',Math.floor(t/2)],['B7',1],['B8',t+30]]),
+              ...points.map(p=>({...trial('boundary',[['B9',p.point.value]]),...p}))]
     }
     const other=o.mode==='different'?'B':'A'
     const store=o.rule==='pickup'?other:'A'
@@ -652,7 +703,13 @@ const portableEngine=(()=>{
     const withAmounts=(values)=>({orders:primary.orders.map((row,i)=>[...row.slice(0,-1),values[i]]),
       payments:primary.payments.map((row,i)=>[...row.slice(0,-1),values[pickup?1-i:i]])})
     return [{key:'base',fixture:primary,expected},trial('number',probe),trial('amount',varied),trial('alternate',alternate),
-      ...Object.entries(sample.amounts).map(([key,values])=>trial(key,withAmounts(values)))]
+      ...Object.entries(sample.amounts).map(([key,values])=>trial(key,withAmounts(values))),
+      ...points.map(p=>{
+        const fixture={orders:[[...primary.orders[0]]],payments:[[...primary.payments[pickup?1:0]]]}
+        if(p.point.field==='payment')fixture.payments[0][3]=p.point.value
+        else fixture.orders[0][4]=p.point.value
+        return {...trial('boundary',fixture),...p}
+      })]
   }
   function suggested(o){
     if(o.pairs)return null
@@ -709,12 +766,13 @@ const portableEngine=(()=>{
     const question=o.kind==='orders'?'A店で注文しB店で受け取る場合、どの店舗で決済を照合しますか？':`予約のちょうど${o.hours}時間前にキャンセルすると無料ですか？`
     if(o.cardinality==='1:N')return {state:'review',message:'分割決済は対象外です。1対1の条件を確認してください。'}
     if(o.mode==='same')return {state:'same',sql,message:'同一店舗での受け取りに限定すると、2件の例では店舗の差を検証できません。',question:'注文店舗と受取店舗は常に同じですか？'}
-    const cases=casesFor(o)
+    const {analysis,points}=analyze(sql,o)
+    const cases=casesFor(o,points)
     const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture))
     const [{fixture,expected}]=cases
     const actual=rows[0],diff=compare(expected,actual)
     const probes=cases.slice(1).map((c,i)=>({...c,actual:rows[i+1],diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
-    return {state:'review',fixture,expected,actual,diff,probes,suiteVersion:3,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
+    return {state:'review',fixture,expected,actual,diff,probes,analysis,suiteVersion:4,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
   }
   async function api(route,body){
     if(route==='config')return sample
@@ -730,7 +788,7 @@ const portableEngine=(()=>{
 const portableUI=(()=>{
   const kindLabel=()=>isOrder()?'注文と決済':'キャンセル判定'
   const m365=()=>cfg.prompt
-  const github=()=>{
+  const github=(share=false)=>{
     const o=portableEngine.options(opts)
     const order=isOrder()
     const schema=order?
@@ -754,7 +812,17 @@ const portableUI=(()=>{
       const findings=d?`\n比較結果　期待 ${expected.length}件 / 実際 ${rows}件　欠落 ${d.missing}、余分 ${d.extra}、重複 ${d.duplicates}、金額・料率差 ${d.amount}`:''
       return '架空例 '+(i+1)+'　'+probeNames[key]+'\n'+JSON.stringify(fixture)+'\n期待する行 '+JSON.stringify(expected)+findings
     })
-    return [request,'条件　'+conditions,context,schema,...facts,
+    const inspected=boundaryRows()
+    const failed=inspected.filter(p=>!p.diff.ok)
+    const extra=[]
+    if(inspected.length){
+      extra.push(`境界例を${inspected.length}件試し、${failed.length}件に差異がありました。`+
+        (share?(failed.length?'差異が出た入力を使って修正案と、同じ誤りを防ぐ回帰テストを示してください。':'一致した境界例を使って回帰テストを示してください。'):'SQL由来の境界値は省略しています。'))
+      if(share)for(const p of [...failed,...inspected.filter(p=>p.diff.ok)]){
+        extra.push(`境界例　${probeSummary(p)}\n${JSON.stringify(p.fixture)}\n期待する行 ${JSON.stringify(p.expected)}`)
+      }
+    }
+    return [request,'条件　'+conditions,context,...extra,schema,...facts,
       'ファイル変更や外部送信は行わず、回答に SQLite 用の読み取り専用 SELECT 1文を sql コードブロック1つで含めてください。コメント、入れ子、WITH、実データ、IDの決め打ちは使わないでください。'].join('\n\n')
   }
   function selectForCopy(field){
@@ -789,8 +857,9 @@ const portableUI=(()=>{
   function handoff(){
     modal('GitHub Copilot に渡す',`<p>内容を確認してコピーし、GitHub Copilot Desktop App のチャットに貼り付けます。自動送信はしません。</p>
       <div class="info">会議原文と入力したSQLは含みません。選んだ条件と架空例、比較件数を含みます。共有できる範囲をご確認ください。</div>
-      <textarea id="ghDraft" aria-label="GitHub Copilot への依頼文" rows="10">${esc(github())}</textarea>
+      ${sharePoints()}<textarea id="ghDraft" aria-label="GitHub Copilot への依頼文" rows="10">${esc(github())}</textarea>
       <span id="copyStatus" role="status"></span>`,button('open-editor','回答を貼り付け','code')+button('ghcopy','依頼文をコピー','copy','btn primary'))
+    if($('#sharePoints'))$('#sharePoints').onchange=e=>$('#ghDraft').value=github(e.target.checked)
   }
   function guide(){
     M.innerHTML=`<div class="hgroup"><div><h1>2つの Copilot と使う</h1><p class="meta">ブラウザー内で検証します。アカウントの接続や追加設定は不要です。</p></div></div>
@@ -810,6 +879,7 @@ const portableUI=(()=>{
     <textarea aria-label="検証するSQL" spellcheck="false" autocapitalize="off" class="code" id="editor" placeholder="ここに貼り付けてください">${esc(s)}</textarea>
     <div id="sqlError" role="alert" class="error"></div><div class="spread foot" style="padding-inline:0;padding-bottom:0">${button('handoff','依頼文を見る','copy','quiet')}${button('exec','このSQLで再検証','play','btn primary')}</div></div></section>
     <section class="panel"><div class="bar"><h2>選択した条件に沿うSQL案</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p>
+    <p>金額・予約までの分数と整数を直接比較する WHERE や CASE WHEN から最大4条件を抜き出します。計算式などは追加検証の対象外です。</p>
     <pre id="suggest">${esc(portableEngine.suggested(opts)||'組を手動で指定しているため、SQL案は生成しません。')}</pre>
     ${!opts.pairs?`<div class="actions">${button('use','エディターに反映','edit')}${button('copy-sql','コピー','copy')}</div>`:''}</div></section>`
     const editor=$('#editor')
@@ -831,31 +901,35 @@ const portableUI=(()=>{
     if(sqlOverride==null)$('#editor').addEventListener('focus',e=>e.target.select(),{once:true})
     if(res.message)$('#sqlError').textContent=res.message
   }
-  function save(){
+  function save(pin=false){
     modal('テストを保存',`<p>${esc(describe(opts))}</p>
       <label class="field" for="testName">テスト名（個人情報は含めないでください）</label>
       <input id="testName" maxlength="64" value="${esc(title(opts))}">
+      ${pointChoice(pin)}
       ${sqlOverride!=null&&res.sql?.length&&res.sql.length<=6000?'<label class="option"><input type="checkbox" id="storeSql"><span><b>入力したSQLをファイルに含める</b><small>業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。</small></span></label>':''}
       <div class="info">条件を JSON ファイルとしてダウンロードします。会議原文は含めません。後で「テスト一覧」から読み込めます。</div>`,
       button('close','キャンセル')+button('persist','JSON を保存','save','btn primary'))
   }
   function checked(record){
-    if(record?.format!=='ruletrace-offline-1'||typeof record.name!=='string'||!record.name.trim()||record.name.length>64 ||
+    if(!['ruletrace-offline-1','ruletrace-offline-2'].includes(record?.format)||typeof record.name!=='string'||!record.name.trim()||record.name.length>64 ||
         !['sample','paste','included'].includes(record.input) ||
         (record.input==='included'&&(typeof record.sql!=='string'||!record.sql.trim()||record.sql.length>6000)))throw Error('RuleTrace 単体版のテスト JSON を選択してください。')
     const o=portableEngine.options(record.options)
+    if(!!o.points!==(record.format==='ruletrace-offline-2'))throw Error('境界例の保存形式を確認してください。')
     const clean={format:record.format,name:record.name,options:o,input:record.input,selected:record.selected===true&&o.mode!=='unconfirmed'&&o.mode!=='same'}
     if(record.input==='included')clean.sql=record.sql
     return clean
   }
-  function persist(){
+  async function persist(){
     const name=$('#testName').value.trim()
     if(!name)throw Error('名前を入力してください。')
     const input=sqlOverride==null?'sample':$('#storeSql')?.checked?'included':'paste'
-    const record=checked({format:'ruletrace-offline-1',name,options:opts,input,selected:picked,sql:res.sql})
+    const selected=saveOptions()
+    const record=checked({format:selected.points?'ruletrace-offline-2':'ruletrace-offline-1',name,options:selected,input,selected:picked,sql:res.sql})
     saved.unshift(record)
     close();nav()
     download(opts.kind+'.ruletrace.json',JSON.stringify(record,null,2)+'\n')
+    await applySavedPoints(selected)
     toast('保存先をご確認ください。テスト一覧から再出力もできます。')
   }
   function list(){
@@ -876,7 +950,8 @@ const portableUI=(()=>{
   let pendingRecord
   function review(record){
     pendingRecord=checked(record)
-    modal('保存した条件を確認',`<h3>${esc(record.name)}</h3><div class="info">${esc(describe(record.options))}</div>
+    modal('保存した条件を確認',`<h3>${esc(record.name)}</h3><div class="info">${esc(describe(record.options))}
+      ${record.options.points?'<br>保存した境界例　'+esc(record.options.points.map(pointLabel).join('、')):''}</div>
       <p>${record.input==='sample'?'見本SQLで比較します。':record.input==='included'?'添付されたSQLをエディターに開きます。内容を確認してから実行してください。':'SQLは保存されていません。対象SQLをエディターに貼り付けてください。'}</p>`,button('close','キャンセル')+button('restore-go','この条件を開く','right','btn primary'))
   }
   async function restore(){
@@ -1054,14 +1129,59 @@ function diagram(){
  <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?'基本例の件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
 }
 const probeNames={base:'基本例',number:'同じ店舗で異なる注文番号',amount:'異なる決済金額',alternate:'別の店舗・番号と決済順',time:'期限から離れた時刻',
- small:'少額の決済（900円）',lower:'999円と1,000円',upper:'1,001円と100万円'}
+ small:'少額の決済（900円）',lower:'999円と1,000円',upper:'1,001円と100万円',boundary:'SQLの境界例'}
+const fields={payment:'決済金額',order:'注文金額',minutes:'予約までの時間'}
+const pointValue=(field,value)=>field==='minutes'?value.toLocaleString('ja-JP')+'分':yen(value)
+const pointLabel=p=>fields[p.field]+' '+pointValue(p.field,p.value)
+const boundaryRows=()=>res.probes?.filter(p=>p.point)||[]
+const newFailures=()=>boundaryRows().filter(p=>!p.diff.ok&&!p.pinned)
+function boundaryPanel(r){
+ const rows=boundaryRows(),a=r.analysis
+ if(!a||(!rows.length&&!a.terms.length))return ''
+ const failed=newFailures()
+ const summary=a.terms.map(t=>fields[t.field]+' '+t.op+' '+pointValue(t.field,t.limit)).join('、')
+ const omitted=a.unavailable.map(pointLabel)
+ return `<section class="boundary" aria-label="SQLの境界例">
+ <div class="spread"><div><h2>境界値の検証</h2><div class="meta">${esc(summary||'保存した値を修正後のSQLで再検証')}</div></div>
+ ${failed.length?button('pin','差異をテストに残す','save','btn mini'):rows.some(p=>p.pinned)?badge('保存済み '+rows.filter(p=>p.pinned).length+'件'):''}</div>
+ <div class="trials">${rows.map((p,i)=>`<button data-act="point:${i}" class="${p.diff.ok?'ok':'miss'}">${I(p.diff.ok?'check':'alarm')}${esc(pointLabel(p.point))}　${p.diff.ok?'一致':'差異'}${p.pinned?'・保存済み':''}</button>`).join('')}</div>
+ ${omitted.length?`<small>制約により未検証　${esc(omitted.join('、'))}</small>`:''}
+ ${a.truncated?'<small>検出した比較条件のうち先頭4件を検証しました。</small>':''}
+ </section>`
+}
+function pointChoice(pin){
+ const failed=newFailures()
+ const saved=opts.points||[]
+ if(!failed.length&&!saved.length)return ''
+ return `<div class="info">境界例にはSQL由来の数値を含みます。保存先と共有範囲を確認してください。</div>
+ ${saved.length?`<label class="option"><input type="checkbox" id="keepPoints" checked><span>保存済みの境界例を残す<small>${esc(saved.map(pointLabel).join('、'))}</small></span></label>`:''}
+ ${failed.length?`<label class="option"><input type="checkbox" id="pinPoints" ${pin?'checked':''}><span><b>今回差異が出た境界例を保存</b><small>${esc(failed.map(p=>pointLabel(p.point)).join('、'))}</small></span></label>`:''}`
+}
+function saveOptions(){
+ const selected={...opts}
+ const points=$('#keepPoints')?.checked?[...opts.points]:[]
+ if($('#pinPoints')?.checked)points.push(...newFailures().map(p=>p.point))
+ if(points.length>24)throw Error('保存できる境界例は24件までです。保存済みの例を外して新しいテストにしてください。')
+ if(points.length)selected.points=points
+ else delete selected.points
+ return selected
+}
+function applySavedPoints(selected){
+ if(!selected.points&&!opts.points)return
+ opts=selected
+ // Rebuild the comparisons when saved inputs are added or removed.
+ return run(false)
+}
+function sharePoints(){
+ return boundaryRows().length?`<label class="option"><input id="sharePoints" type="checkbox"><span><b>境界例の数値を依頼文に含める</b><small>SQL由来の金額・分数です。共有してよい値か確認してください。</small></span></label>`:''
+}
 function probeSummary(p){
  const d=p.diff
  const changes=[
-  d.amount&&(p.key==='time'?'料率差 ':'金額差 ')+d.amount+'件',
+  d.amount&&(p.fixture.bookings?'料率差 ':'金額差 ')+d.amount+'件',
   d.missing&&'欠落 '+d.missing+'件',d.extra&&'余分 '+d.extra+'件',d.duplicates&&'重複 '+d.duplicates+'件'
  ].filter(Boolean)
- return `${probeNames[p.key]}　期待 ${p.expected.length}件 / 実際 ${p.rows}件${changes.length?'　'+changes.join('・'):''}`
+ return `${p.point?pointLabel(p.point):probeNames[p.key]}　期待 ${p.expected.length}件 / 実際 ${p.rows}件${changes.length?'　'+changes.join('・'):''}`
 }
 function overall(r){
  const failures=r.probes.filter(p=>!p.diff.ok),count=failures.length+Number(!r.diff.ok)
@@ -1069,14 +1189,15 @@ function overall(r){
  const label=count?`全${total}例中${count}例に差異`:`全${total}例で一致`
  const detail=!r.diff.ok?'基本例の期待値とSQLの結果が異なります。':failures.length?
   '追加検証で差異　'+probeSummary(failures[0]):'今回の架空データで比較しました。'
- const skipped=r.skipped?.length?'　制約により未検証　'+r.skipped.map(k=>probeNames[k]).join('、'):''
- return `<div class="overall ${count?'failed':r.skipped?.length?'partial':'matched'}">
- <div role="status">${I(count?'alarm':r.skipped?.length?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
+ const skipped=(r.skipped?.length?'　制約により未検証　'+r.skipped.map(k=>probeNames[k]).join('、'):'')+
+  (r.analysis?.truncated?'　5件目以降の比較条件は境界例の生成対象外です。':'')
+ return `<div class="overall ${count?'failed':skipped?'partial':'matched'}">
+ <div role="status">${I(count?'alarm':skipped?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
  ${r.probes.length?button('probes','追加例を見る','arrow','quiet'):''}</div>`
 }
 function probeDetails(r){
  const output=rows=>rows.length?rows.map(row=>esc(row.slice(0,-1).join(' → '))+'　'+(row.length===2?row[1]+'%':yen(row[2]))).join('<br>'):'該当なし'
- return r.probes.map(p=>`<details class="probe" ${p.diff.ok?'':'open'}>
+ return r.probes.map(p=>`<details class="probe" ${p.diff.ok&&!r.expand?'':'open'}>
  <summary>${badge(p.diff.ok?'一致':'差異',p.diff.ok?'':'red',p.diff.ok?'check':'alarm')}${esc(probeSummary(p))}</summary>
  <div class="cols"><div><b>期待値</b><br>${output(p.expected)}</div><div><b>SQLの結果</b><br>${output(p.actual)}</div></div>
  <details><summary>架空の入力データを見る</summary><pre>${esc(JSON.stringify(p.fixture,null,2))}</pre></details></details>`).join('')
@@ -1111,6 +1232,7 @@ function board(){
  ${r.diff?overall(r):''}
  <section class="meeting">${box('note')}<div class="text"><div class="kicker">${picked?'選択した条件':'確認前の条件'}　·　${sources[opts.source]}${selectedNote?'　'+esc(selectedNote):''}</div><p>${esc(describe(opts))}</p></div>
  ${button('rules','条件を確認','edit','quiet')}</section>
+ ${boundaryPanel(r)}
  ${r.message?`<div class="panel status"><h3>${stateNames[r.state]||'未検証'}</h3><p>${esc(r.message)}</p></div>`:
  `${isOrder()?diagram():''}${cases()}`}
  <div class="spread bottom-note"><span>${r.state==='same'?'この制約は保留として保存できます。':r.message?'実行できる条件に変更してください。':offline?(sqlOverride==null?'見本SQLでの比較です。実際のSQLは「SQL を貼り付け」から確認できます。':'貼り付けたSQLを架空データで検証しました。'):'架空データでの比較です。共有テストの仮承認は端末で行います。'}</span><div class="actions">${r.question?button('question','質問を書き出す','save','quiet')+button('save',r.state==='same'?'制約を保存':'テストを保存','save'):button('rules','条件を見直す','edit')}</div></div>`
@@ -1202,12 +1324,13 @@ function download(name,text){
  const a=document.createElement('a');a.href=url;a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
-function saveDialog(){
- if(offline)return portableUI.save()
+function saveDialog(pin=false){
+ if(offline)return portableUI.save(pin)
  if(!res.fixture&&res.state!=='same')throw new Error('実行できる条件を選んでください。')
  modal('テストを保存',`<p>${esc(describe(opts))}</p>
  <div class="info">この端末のブラウザーに条件とSQLの参照先を保存します。会議原文と編集中のSQLは保存しません。再実行時は対象ファイルを読み直します。</div>
  <label class="field" for="testName">テスト名（個人情報を含めないでください）</label><input id="testName" maxlength="64" value="${esc(title(opts))}">
+ ${pointChoice(pin)}
  <label class="option"><input type="checkbox" id="toFile" checked><span><b>共有用の下書きもダウンロード</b></span></label>
  ${res.state==='same'||opts.mode==='unconfirmed'?'<p>保留中です。制約を確認してから再度比較してください。</p>':`<p>共有時は下書きをプロジェクト直下に移し、以下を実行します。</p><pre>python -m ruletrace approve ${opts.kind}.draft.json --out ${opts.kind}.rule.json</pre>`}`,
  button('close','キャンセル')+button('persist','保存する','save','btn primary'))
@@ -1215,13 +1338,15 @@ function saveDialog(){
 async function persist(){
  const name=$('#testName').value.trim()
  if(!name)throw new Error('テスト名が必要です。個人情報は含めないでください。')
- const rec=await api('draft',{options:opts,answer:picked?opts.rule:'hold'})
+ const selected=saveOptions(),form=$('#testName')
+ const rec=await api('draft',{options:selected,answer:picked?selected.rule:'hold'})
+ if(!form.isConnected)return
  if(!rec.digest)throw new Error(rec.message)
- const item={name,opts,picked:picked&&res.state!=='same',target:rec.case.target,digest:rec.digest,time:new Date().toLocaleString('ja-JP')}
+ const item={name,opts:selected,picked:picked&&res.state!=='same',target:rec.case.target,digest:rec.digest,time:new Date().toLocaleString('ja-JP')}
  const next=[item,...saved]
  localStorage.setItem(storageKey,JSON.stringify(next));saved=next
  if($('#toFile').checked)download(opts.kind+'.draft.json',JSON.stringify(rec,null,2)+'\n')
- close();nav();toast('テスト一覧に保存しました')
+ close();nav();await applySavedPoints(selected);toast('テスト一覧に保存しました')
 }
 function listing(){
  const tests=view==='tests'
@@ -1243,13 +1368,18 @@ function editor(){
  <section class="panel"><div class="bar"><h2>選択した条件に沿うSQL案</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p><pre id="suggest">${esc(res.suggested||(opts.pairs?'手動で組を指定した場合、SQL案の生成は行いません。':'比較条件を選び直してください。'))}</pre>
  ${res.suggested?`<div class="actions">${button('use','エディターに反映','edit')}${button('copy-sql','コピー','copy')}</div>`:''}</div></section>`
 }
-function comparisonPrompt(){
+function comparisonPrompt(share=false){
  if(opts.pairs||opts.cardinality==='1:N'||(isOrder()&&cfg.customSchema))
   return '手動指定の組・分割決済・独自スキーマは、この依頼文で再現できません。compare_sql は実行せず、必要な条件を確認してください。'
  const params={sql_path:cfg.targets[opts.kind],kind:opts.kind,rule:opts.rule,mode:opts.mode}
  if(!isOrder())Object.assign(params,{hours:opts.hours,fee:opts.fee})
+ const rows=boundaryRows()
+ const priority=rows.filter(p=>p.pinned||!p.diff.ok)
+ const points=(priority.length?priority:rows).map(p=>p.point)
+ if(share&&points.length)params.points=points.slice(0,24)
  const context=sqlOverride!=null?'画面の入力SQLは含みません。登録済みのファイルを比較してください。':''
- return `RuleTrace の compare_sql を次の引数で実行し、架空例の差異を説明してください。${context}判定や書き込みは保留してください。\n${JSON.stringify(params)}`
+ const detail=share&&points.length?'指定した境界例について、修正案と回帰テストを提示してください。'+(points.length>24?'先頭24件だけを指定しています。':''):''
+ return `RuleTrace の compare_sql を次の引数で実行し、架空例の差異を説明してください。${context}${detail}判定や書き込みは保留してください。\n${JSON.stringify(params)}`
 }
 function copilot(){
  if(offline)return portableUI.guide()
@@ -1265,7 +1395,8 @@ function copilot(){
  <p>1　Work IQ で、権限のある会議から確定した仕様だけを抽出します。</p>
  <p>2　meeting_rules で規則の候補を整理し、compare_sql で架空例を比較します。結果の JSON は「会議を取り込む」から読み込めます。</p>
  <p>3　人が端末で仮承認したテストを replay_rule で実行します。</p>
- </div><pre id="comparisonPrompt">${esc(comparisonPrompt())}</pre>${button('copy-prompt','検証依頼の例をコピー','copy')}</div>`
+ </div>${sharePoints()}<pre id="comparisonPrompt">${esc(comparisonPrompt())}</pre>${button('copy-prompt','検証依頼の例をコピー','copy')}</div>`
+ if($('#sharePoints'))$('#sharePoints').onchange=e=>$('#comparisonPrompt').textContent=comparisonPrompt(e.target.checked)
 }
 
 async function action(act){
@@ -1291,6 +1422,11 @@ async function action(act){
  if(cmd==='apply'||cmd==='hold')return choose(cmd==='hold')
  if(cmd==='inputs')return inputs()
  if(cmd==='save')return saveDialog()
+ if(cmd==='pin')return saveDialog(true)
+ if(cmd==='point'){
+  const p=boundaryRows()[Number(n)]
+  return modal('境界例の比較',probeDetails({probes:[p],expand:true}),button('close','閉じる')+(!p.diff.ok&&!p.pinned?button('pin','差異をテストに残す','save','btn primary'):''))
+ }
  if(cmd==='persist')return persist()
  if(cmd==='rerun')return run()
  if(cmd==='question'){

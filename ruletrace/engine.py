@@ -15,7 +15,7 @@ DEFAULT = json.loads((SAMPLES/"schema.json").read_text("utf-8"))
 BOOK = {"bookings":{"table":"bookings","columns":{"booking_id":"TEXT","minutes_left":"INTEGER"}}}
 LIMIT = 500
 IDENT = re.compile(r"[a-zA-Z_]\w{0,62}",re.ASCII)
-PAIR = re.compile(r"\b(\w+)\.(\w+)\s*=\s*(\w+)\.(\w+)\b", re.I)
+PAIR = re.compile(r"\b([a-z_]\w*)\.(\w+)\s*=\s*([a-z_]\w*)\.(\w+)\b", re.I)
 ROLES = ("orders","payments")
 
 def validate_schema(schema):

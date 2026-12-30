@@ -4,6 +4,48 @@ const portableEngine=(()=>{
   const workerURL=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}))
   const types={orders:['order','pickup'],cancel:['inclusive','exclusive']}
   const num=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
+  const limits=sample.boundaries
+  const pointID=p=>p.field+'/'+p.value
+  function checked(points,kind){
+    const fields=kind==='cancel'?['minutes']:['payment','order']
+    if(!Array.isArray(points)||!num(points.length,1,limits.maxSaved))throw Error('保存する境界例は1～24件にしてください。')
+    const seen=new Set()
+    return points.map(p=>{
+      if(!p||Object.keys(p).length!==2||!fields.includes(p.field)||!num(p.value,0,limits.maxValue)||seen.has(pointID(p)))throw Error('境界例の項目・値・重複を確認してください。')
+      seen.add(pointID(p))
+      return {field:p.field,value:p.value}
+    })
+  }
+  function analyze(sql,o){
+    const fields=o.kind==='cancel'?{minutes_left:'minutes'}:{amount:'payment',order_amount:'order'}
+    const terms=[],seen=new Set(),points=[]
+    let truncated=false
+    for(const match of sql.matchAll(new RegExp(limits.pattern,'gi'))){
+      let [,left,op,right]=match
+      if(/^\d+$/.test(left)){
+        ;[left,right]=[right,left]
+        op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op
+      }
+      const name=left.split('.').at(-1).trim().toLowerCase()
+      if(!Object.hasOwn(fields,name)||!/^\d+$/.test(right))continue
+      const field=fields[name],limit=Number(right),id=field+op+limit
+      if(seen.has(id))continue
+      if(terms.length>=limits.maxTerms){truncated=true;break}
+      seen.add(id)
+      terms.push({field,op,limit})
+    }
+    const saved=o.points||[],unique=new Set(saved.map(pointID))
+    for(const p of saved)points.push({point:p,pinned:true})
+    for(const {field,limit} of terms){
+      for(const value of [limit-1,limit,limit+1]){
+        const point={field,value}
+        if(value<0||unique.has(pointID(point)))continue
+        unique.add(pointID(point))
+        points.push({point,pinned:false})
+      }
+    }
+    return {analysis:{terms,truncated,unavailable:[]},points}
+  }
   function options(o){
     if(!o || !['orders','cancel'].includes(o.kind) || !types[o.kind].includes(o.rule))throw Error('検証の種類と条件を確認してください。')
     const out={kind:o.kind,rule:o.rule,mode:o.mode??'any',source:o.source??'manual',hours:o.hours??24,fee:o.fee??50,cardinality:o.cardinality??'1:1'}
@@ -14,6 +56,7 @@ const portableEngine=(()=>{
       if(o.kind!=='orders'||!['00','01','10','02','20','12','21'].includes(o.pairs))throw Error('決済の指定を確認してください。')
       out.pairs=o.pairs
     }
+    if(o.points!==undefined)out.points=checked(o.points,o.kind)
     return out
   }
   const patterns=Object.fromEntries(Object.entries(sample.patterns).map(([k,v])=>[k,new RegExp(v,'i')]))
@@ -92,13 +135,14 @@ const portableEngine=(()=>{
     for(const x of result.values())counts[x.kind]++
     return {pending,held,structured,suggestions:[...result.values()].slice(0,30).map(x=>({...x,conflict:counts[x.kind]>1||conflicts.has(x.kind)}))}
   }
-  function casesFor(o){
+  function casesFor(o,points=[]){
     if(o.kind==='cancel'){
       const t=o.hours*60
       const trial=(key,bookings)=>({key,fixture:{bookings},
         expected:bookings.map(([id,v])=>[id,v>t||(v===t&&o.rule==='inclusive')?0:o.fee])})
       return [trial('base',[t+1,t,t-1,0].map((v,i)=>['B'+(i+1),v])),
-              trial('time',[['B5',t*2+17],['B6',Math.floor(t/2)],['B7',1],['B8',t+30]])]
+              trial('time',[['B5',t*2+17],['B6',Math.floor(t/2)],['B7',1],['B8',t+30]]),
+              ...points.map(p=>({...trial('boundary',[['B9',p.point.value]]),...p}))]
     }
     const other=o.mode==='different'?'B':'A'
     const store=o.rule==='pickup'?other:'A'
@@ -117,7 +161,13 @@ const portableEngine=(()=>{
     const withAmounts=(values)=>({orders:primary.orders.map((row,i)=>[...row.slice(0,-1),values[i]]),
       payments:primary.payments.map((row,i)=>[...row.slice(0,-1),values[pickup?1-i:i]])})
     return [{key:'base',fixture:primary,expected},trial('number',probe),trial('amount',varied),trial('alternate',alternate),
-      ...Object.entries(sample.amounts).map(([key,values])=>trial(key,withAmounts(values)))]
+      ...Object.entries(sample.amounts).map(([key,values])=>trial(key,withAmounts(values))),
+      ...points.map(p=>{
+        const fixture={orders:[[...primary.orders[0]]],payments:[[...primary.payments[pickup?1:0]]]}
+        if(p.point.field==='payment')fixture.payments[0][3]=p.point.value
+        else fixture.orders[0][4]=p.point.value
+        return {...trial('boundary',fixture),...p}
+      })]
   }
   function suggested(o){
     if(o.pairs)return null
@@ -174,12 +224,13 @@ const portableEngine=(()=>{
     const question=o.kind==='orders'?'A店で注文しB店で受け取る場合、どの店舗で決済を照合しますか？':`予約のちょうど${o.hours}時間前にキャンセルすると無料ですか？`
     if(o.cardinality==='1:N')return {state:'review',message:'分割決済は対象外です。1対1の条件を確認してください。'}
     if(o.mode==='same')return {state:'same',sql,message:'同一店舗での受け取りに限定すると、2件の例では店舗の差を検証できません。',question:'注文店舗と受取店舗は常に同じですか？'}
-    const cases=casesFor(o)
+    const {analysis,points}=analyze(sql,o)
+    const cases=casesFor(o,points)
     const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture))
     const [{fixture,expected}]=cases
     const actual=rows[0],diff=compare(expected,actual)
     const probes=cases.slice(1).map((c,i)=>({...c,actual:rows[i+1],diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
-    return {state:'review',fixture,expected,actual,diff,probes,suiteVersion:3,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
+    return {state:'review',fixture,expected,actual,diff,probes,analysis,suiteVersion:4,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
   }
   async function api(route,body){
     if(route==='config')return sample

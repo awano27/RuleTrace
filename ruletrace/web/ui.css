@@ -140,4 +140,11 @@ textarea.code{min-height:185px;background:#14223d;color:#e5ecff;padding:18px;lin
 .option .original{margin:0 0 6px;overflow-wrap:anywhere;color:var(--muted);white-space:pre-wrap}
 .option .assumption{color:#8a5008}
 @media(max-width:730px){.overall{padding:12px 14px;gap:4px}.overall [role=status]{gap:4px 9px}.overall button{margin-left:auto}.probe .cols{gap:8px}}
+.boundary{padding:16px 20px;margin-bottom:18px;background:#fff;border:1px solid var(--line);border-radius:13px}
+.boundary h2{font-size:15px}.boundary .spread,.trials{flex-wrap:wrap}
+.boundary .meta{font-variant-numeric:tabular-nums;margin-top:3px;overflow-wrap:anywhere}
+.trials{display:flex;gap:8px;margin-top:13px}.trials button{border-radius:7px;font-size:12px;padding:7px 10px;white-space:normal;text-align:left}
+.trials button:hover{box-shadow:0 0 0 2px var(--blue)}
+.trials .miss{color:#aa243a;background:var(--pink)}.trials .ok{color:#106d57;background:var(--mint)}
+.trials .i{width:15px;height:15px;flex:none}.boundary small{display:block;color:#815215;margin-top:9px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
