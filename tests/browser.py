@@ -255,12 +255,16 @@ def verify_concurrent_drafts(browser, url):
             const nativeFetch=window.fetch
             window.fetch=async (...args)=>{
               const response=await nativeFetch(...args)
-              if(args[0]==='/api/inspect')await new Promise(done=>window.unblock=done)
+              if(args[0]==='/api/inspect')await new Promise(done=>{
+                window.unblock=done
+                document.documentElement.dataset.inspection='paused'
+              })
               return response
             }
         }""")
         go(first,"exec")
-        first.wait_for_function("typeof window.unblock==='function'")
+        # A DOM assertion is compatible with the application's strict script policy.
+        expect(first.locator("html")).to_have_attribute("data-inspection","paused")
         first.fill("#editor",draft)
         first.evaluate("window.unblock()")
         expect(first.locator('[data-act="exec"]')).to_be_enabled()
