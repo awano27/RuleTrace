@@ -107,7 +107,7 @@ const portableUI=(()=>{
     modal('テストを保存',`<p>${esc(describe(opts))}</p>
       <label class="field" for="testName">テスト名（個人情報は含めないでください）</label>
       <input id="testName" maxlength="64" value="${esc(title(opts))}">
-      ${sqlOverride!=null?'<label class="option"><input type="checkbox" id="storeSql"><span><b>入力したSQLをファイルに含める</b><small>業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。</small></span></label>':''}
+      ${sqlOverride!=null&&res.sql?.length&&res.sql.length<=6000?'<label class="option"><input type="checkbox" id="storeSql"><span><b>入力したSQLをファイルに含める</b><small>業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。</small></span></label>':''}
       <div class="info">条件を JSON ファイルとしてダウンロードします。会議原文は含めません。後で「テスト一覧」から読み込めます。</div>`,
       button('close','キャンセル')+button('persist','JSON を保存','save','btn primary'))
   }

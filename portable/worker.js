@@ -57,6 +57,7 @@ function execute(SQL,data,sql,kind) {
 
 self.onmessage=async ({data:{sql,kind,inputs}})=>{
   if (!validate(sql,kind)) return self.postMessage({message:'対応する読み取り専用の SELECT を1文入力してください。注文と決済は別名付きの等値 JOIN を使います。'})
+  if (!inputs.length) return self.postMessage({rows:[]})
   let SQL
   try {SQL=await initSqlJs()}catch{
     return self.postMessage({message:'このブラウザーでは SQLite を起動できません。組織の設定を変更せず、テキスト版の手順をお使いください。'})

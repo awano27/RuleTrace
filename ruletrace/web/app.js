@@ -142,7 +142,8 @@ function diagram(){
  <div class="spread foot"><div class="legend">${segment!=='actual'?'<span><i class="key expect"></i>期待する対応</span>':''}${segment!=='expected'?`<span><i class="key ${bad?'':'good'}"></i>現行SQLの対応</span>`:''}</div>
  <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?'基本例の件数・合計金額は一致':'件数または合計金額に差異'}<b>${r.actual.length}件&ensp;${yen(charge)}</b></div></div></section>`
 }
-const probeNames={base:'基本例',number:'同じ店舗で異なる注文番号',amount:'異なる決済金額',alternate:'別の店舗・番号と決済順',time:'期限から離れた時刻'}
+const probeNames={base:'基本例',number:'同じ店舗で異なる注文番号',amount:'異なる決済金額',alternate:'別の店舗・番号と決済順',time:'期限から離れた時刻',
+ small:'少額の決済（900円）',lower:'999円と1,000円',upper:'1,001円と100万円'}
 function probeSummary(p){
  const d=p.diff
  const changes=[
@@ -331,6 +332,14 @@ function editor(){
  <section class="panel"><div class="bar"><h2>選択した条件に沿うSQL案</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p><pre id="suggest">${esc(res.suggested||(opts.pairs?'手動で組を指定した場合、SQL案の生成は行いません。':'比較条件を選び直してください。'))}</pre>
  ${res.suggested?`<div class="actions">${button('use','エディターに反映','edit')}${button('copy-sql','コピー','copy')}</div>`:''}</div></section>`
 }
+function comparisonPrompt(){
+ if(opts.pairs||opts.cardinality==='1:N'||(isOrder()&&cfg.customSchema))
+  return '手動指定の組・分割決済・独自スキーマは、この依頼文で再現できません。compare_sql は実行せず、必要な条件を確認してください。'
+ const params={sql_path:cfg.targets[opts.kind],kind:opts.kind,rule:opts.rule,mode:opts.mode}
+ if(!isOrder())Object.assign(params,{hours:opts.hours,fee:opts.fee})
+ const context=sqlOverride!=null?'画面の入力SQLは含みません。登録済みのファイルを比較してください。':''
+ return `RuleTrace の compare_sql を次の引数で実行し、架空例の差異を説明してください。${context}判定や書き込みは保留してください。\n${JSON.stringify(params)}`
+}
 function copilot(){
  if(offline)return portableUI.guide()
  const example=JSON.stringify({mcpServers:{ruletrace:{type:'local',command:'python',args:['-m','ruletrace','--root','<プロジェクトの絶対パス>','mcp'],tools:['meeting_rules','compare_sql','replay_rule']}}},null,2)
@@ -345,7 +354,7 @@ function copilot(){
  <p>1　Work IQ で、権限のある会議から確定した仕様だけを抽出します。</p>
  <p>2　meeting_rules で規則の候補を整理し、compare_sql で架空例を比較します。結果の JSON は「会議を取り込む」から読み込めます。</p>
  <p>3　人が端末で仮承認したテストを replay_rule で実行します。</p>
- </div>${button('copy-prompt','検証依頼の例をコピー','copy')}</div>`
+ </div><pre id="comparisonPrompt">${esc(comparisonPrompt())}</pre>${button('copy-prompt','検証依頼の例をコピー','copy')}</div>`
 }
 
 async function action(act){
@@ -406,7 +415,7 @@ async function action(act){
   view='board';render();window.scrollTo(0,0);return
  }
  if(cmd.startsWith('copy-')){
-  await navigator.clipboard.writeText(cmd==='copy-config'?$('#config').textContent:cmd==='copy-sql'?res.suggested:`RuleTrace の compare_sql で ${cfg.targets[opts.kind]} を kind=${opts.kind}, rule=${opts.rule} として検証し、架空例の差異を説明してください。判定や書き込みは保留してください。`)
+  await navigator.clipboard.writeText(cmd==='copy-config'?$('#config').textContent:cmd==='copy-sql'?res.suggested:$('#comparisonPrompt').textContent)
   toast('コピーしました');return
  }
  if(cmd==='help'){

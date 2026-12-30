@@ -54,8 +54,9 @@ def verify(pw,channel,file):
         p.goto(file.as_uri())
         has("2件の差異")
         has("8,000")
-        overall("全4例中3例に差異")
+        overall("全7例中6例に差異")
         shot("board")
+        assert not p.evaluate("async()=>!!(await portableEngine.api('inspect',{options:{kind:'orders',rule:'order',mode:'same'},sql:'PRIVATE_NOTE\\nSELECT 1'})).sql")
         click("import")
         shot("meeting")
         click("m365")
@@ -65,6 +66,10 @@ def verify(pw,channel,file):
         expect(p.locator("#mDraft")).to_be_visible()
         assert p.eval_on_selector("#mDraft","e=>e.selectionEnd===e.value.length")
         for note in ["決済の照合には受取店舗を使わない。",
+                     "決済を受取店舗と注文番号で照合する案は却下。",
+                     "却下事項\n決済は受取店舗で照合。",
+                     "決済は注文店舗で照合。\n上記の案は却下。",
+                     "予約の24時間前まで無料、以降50%。\n当日は全額請求。",
                      "決済の照合に受取店舗は不使用。",
                      "決済は注文店舗で照合。\n法人のみ受取店舗で照合。",
                      "予約の24時間前まで無料、以降50%。\n法人会員は常に無料。",
@@ -112,7 +117,7 @@ def verify(pw,channel,file):
         p.fill("#editor","```c#\nint secret;\n```\nSECRET_123\n```sql\n"+good+"\n```")
         click("exec")
         expect(p.locator("td .chip.green")).to_have_count(2)
-        overall("全4例で一致")
+        overall("全7例で一致")
         click("handoff")
         text=p.locator("#ghDraft").input_value()
         assert "一致しました" in text and "SECRET_123" not in text and good not in text
@@ -120,7 +125,7 @@ def verify(pw,channel,file):
         click("rules")
         click("apply")
         board()
-        expect(p.locator(".overall")).to_contain_text("全4例で一致")
+        expect(p.locator(".overall")).to_contain_text("全7例で一致")
         click("import")
         p.fill("#notes","決済は注文店舗と注文番号で照合する。SECRET_NEXT")
         click("parse")
@@ -168,12 +173,13 @@ def verify(pw,channel,file):
         p.fill("#editor",good.replace("p.amount","4000"))
         click("exec")
         overall("金額差 2件")
-        expect(p.locator(".overall")).to_contain_text("全4例中1例に差異")
+        expect(p.locator(".overall")).to_contain_text("全7例中4例に差異")
         expect(p.locator(".overall")).not_to_contain_text("注文番号")
         shot("amount")
         click("probes")
-        expect(p.locator("#dialog .probe[open]")).to_contain_text("3,200")
-        expect(p.locator("#dialog .probe[open]")).to_contain_text("4,800")
+        expect(p.locator("#dialog .probe[open]")).to_have_count(4)
+        expect(p.locator("#dialog .probe[open]").first).to_contain_text("3,200")
+        expect(p.locator("#dialog .probe[open]").first).to_contain_text("4,800")
         shot("detail")
         click("close")
         click("handoff")
@@ -182,7 +188,7 @@ def verify(pw,channel,file):
         click("close")
         click("nav:history")
         click("detail:0")
-        expect(p.locator("#dialog .probe[open]")).to_contain_text("金額差 2件")
+        expect(p.locator("#dialog .probe[open]").first).to_contain_text("金額差 2件")
         click("close")
         click("detail:1")
         expect(p.locator("#dialog .probe[open]")).to_contain_text("期待 2件 / 実際 4件")
@@ -199,6 +205,11 @@ def verify(pw,channel,file):
         p.fill("#editor",good.rstrip(";")+" WHERE o.order_id IN ('O1','O2')")
         click("exec")
         overall("別の店舗・番号と決済順")
+        for clause,description in [("p.amount >= 1000","少額の決済"),("p.amount < 1000000","1,001円と100万円")]:
+            click("nav:sql")
+            p.fill("#editor",good.rstrip(";")+" WHERE "+clause)
+            click("exec")
+            overall(description)
         click("nav:sql")
         p.locator("#sqlFile").set_input_files(dict(name="order.sql",mimeType="text/plain",buffer=wrong.encode()))
         expect(p.locator("#editor")).to_have_value(wrong)
@@ -248,6 +259,24 @@ def verify(pw,channel,file):
         click("nav:copilot")
         has("2つの Copilot と使う")
         shot("guide")
+        p.reload()
+        board()
+        click("nav:sql")
+        p.fill("#editor","PRIVATE_RESPONSE\n```sql\n"+good+"\n```")
+        click("exec")
+        board()
+        click("rules")
+        p.select_option("#mode","same")
+        click("apply")
+        board()
+        assert "sql" not in save()
+        held=save(True)
+        assert held["options"]["mode"]=="same" and held["sql"]==good and not held["selected"]
+        restore(held)
+        expect(p.locator("#editor")).to_have_value(good)
+        has("未検証")
+        p.reload()
+        board()
         click("nav:board")
         for w in [320,390,600,740,900,1024,1280]:
             p.set_viewport_size({"width":w,"height":810})

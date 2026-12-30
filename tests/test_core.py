@@ -35,6 +35,8 @@ class MeetingTests(unittest.TestCase):
         for note in [
             "決済の照合には受取店舗を使わない。",
             "決済の照合に受取店舗は不使用。",
+            "決済を受取店舗と注文番号で照合する案は却下。",
+            "予約の24時間前まで無料、以降50%。\n当日は全額請求。",
             "決済は注文店舗で照合。\n法人のみ受取店舗で照合。",
             "決済は注文店舗だけで照合する。注文番号は使わない。",
             "決済は注文店舗で照合。\n注文番号を使用しません。",
@@ -52,6 +54,9 @@ class MeetingTests(unittest.TestCase):
                 self.assertNotIn(CANARY,encode(result))
         kept=parse("決済は注文店舗で照合。\n予約の24時間前まで無料、以降50%。\nただし会員は無料。")
         self.assertEqual([x["rule"] for x in kept["suggestions"]],["order"])
+        self.assertFalse(parse("却下事項\n決済は受取店舗で照合。")["suggestions"])
+        self.assertFalse(parse("決済は注文店舗で照合。\n上記の案は却下。")["suggestions"])
+        self.assertEqual([x["rule"] for x in parse("決済は注文店舗で照合。\n受取店舗での照合案は却下。")["suggestions"]],["order"])
 
     def test_import_retains_review_flags(self):
         record={"suggestions":[{"kind":"orders","rule":"order","conflict":True}],"pending":4,"held":2}
@@ -154,7 +159,7 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(result["state"],"pass")
                 self.assertEqual(result["probes"],assess(c,sql,True)["probes"])
                 self.assertEqual(encode(c),before)
-                self.assertEqual([p["key"] for p in result["probes"]],["number","amount","alternate"])
+                self.assertEqual([p["key"] for p in result["probes"]],["number","amount","alternate","small","lower","upper"])
                 for p in result["probes"]:
                     self.assertFalse(any(violations(c["tables"],p["fixture"])))
                     if mode=="different":
@@ -173,6 +178,19 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(result["diff"]["ok"])
         self.assertEqual(result["state"],"fail")
         self.assertEqual(result["probes"][0]["key"],"time")
+
+    def test_amount_ranges(self):
+        for clause in ["p.amount >= 1000","p.amount > 1000","p.amount < 1000000","o.order_amount <> 1001"]:
+            result=assess(self.c,RIGHT+" WHERE "+clause,True)
+            self.assertEqual(result["state"],"fail")
+            self.assertTrue(result["diff"]["ok"])
+        self.assertTrue(assess(self.c,RIGHT+" WHERE p.amount >= 0",True)["allMatch"])
+        schema=deepcopy(DEFAULT)
+        for role,field in [("orders","order_amount"),("payments","amount")]:
+            schema["constraints"].append(dict(table=role,cols=[field],kind="range",min=4000,max=4000,confirmed=True,source="human"))
+            result=assess(make({},"q.sql",schema),RIGHT+" WHERE p.amount >= 1000",True)
+            self.assertEqual("small" in result["skipped"],role=="payments")
+            self.assertEqual(result["state"],"pass" if role=="payments" else "fail")
 
     def test_constraints_and_hold(self):
         schema=deepcopy(DEFAULT)

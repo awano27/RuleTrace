@@ -12,6 +12,7 @@ from .engine import BOOK, DEFAULT, ROLES, alternatives, compare, examples, execu
 from .meeting import ORIGINS
 
 RULES={"orders":("order","pickup"), "cancel":("inclusive","exclusive")}
+AMOUNT_CASES=json.loads((Path(__file__).parent/"samples"/"amount-cases.json").read_text("utf-8"))
 CHOICES={"order":"注文店舗","pickup":"受取店舗","inclusive":"境界を含む","exclusive":"境界を含まない"}
 
 def encode(data):
@@ -124,6 +125,16 @@ def query_for(case,rule=None):
     o=case["options"]
     return statement(o["kind"],rule or o["rule"],case["tables"],o["hours"],o["fee"])
 
+def paired_amounts(opts,base,values):
+    varied=deepcopy(base)
+    amounts=dict(zip((r[0] for r in base["orders"]),values,strict=True))
+    payments={pid:amounts[oid] for oid,pid,_ in oracle(opts,base)}
+    for order in varied["orders"]:
+        order[-1]=amounts[order[0]]
+    for payment in varied["payments"]:
+        payment[-1]=payments.get(payment[0],payment[-1])
+    return varied
+
 def runtime_probes(case):
     """Derive reproducible checks without rewriting a format-1 approval or its digest."""
     opts=case["options"]
@@ -161,6 +172,14 @@ def runtime_probes(case):
         skipped.append("alternate")
     else:
         checks.append(("alternate",alternate))
+    for key,amounts in AMOUNT_CASES.items():
+        varied=paired_amounts(opts,base,amounts)
+        if any(violations(schema,varied)):
+            varied["orders"]=base["orders"]
+        if any(violations(schema,varied)):
+            skipped.append(key)
+        else:
+            checks.append((key,varied))
     return checks,skipped
 
 def visible_rows(data,actual):
@@ -198,7 +217,7 @@ def assess(case, sql, confirmed=False):
     active=confirmed and opts["mode"]!="unconfirmed"
     state=("pass" if ok else "fail") if active else "review"
     return dict(state=state,rule=summary(opts),actual=visible_rows(data,actual),expected=expected,fixture=data,diff=diff,
-                probes=probe_results,allMatch=ok,suiteVersion=2,skipped=skipped,
+                probes=probe_results,allMatch=ok,suiteVersion=3,skipped=skipped,
                 catchesWrong=True,version=VERSION,sqlite=sqlite3.sqlite_version,db=opts["db"],
                 engine="SQLite",scope="承認テスト" if active else "候補の比較",origin=opts["origin"],
                 limits={"rowsPerTable":2 if kind=="orders" else 4,"searchSeconds":0.5},

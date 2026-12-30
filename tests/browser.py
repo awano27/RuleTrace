@@ -13,6 +13,7 @@ from ruletrace.cases import stamp
 def verify_ui(browser,url):
     pg=browser.new_page(viewport={"width":1440,"height":990},accept_downloads=True)
     pg.set_default_timeout(5000)
+    pg.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>window.testCopy=v}})")
     unexpected=[]
     pg.on('pageerror',lambda exc:unexpected.append(str(exc)))
     pg.on('request',lambda r:unexpected.append(r.url) if not r.url.startswith((url,'blob:')) else None)
@@ -94,6 +95,16 @@ def verify_ui(browser,url):
     click("close")
     click("nav:copilot")
     has("meeting_rules")
+    click("import")
+    pg.fill("#notes","予約の48時間前まで無料、以降25%。")
+    click("parse")
+    click("choose")
+    click("apply")
+    expect(pg.locator(".meeting")).to_contain_text("48時間")
+    click("nav:copilot")
+    click("copy-prompt")
+    args=json.loads(pg.evaluate("window.testCopy").splitlines()[-1])
+    assert args==dict(kind="cancel",rule="inclusive",hours=48,fee=25,mode="any",sql_path="ruletrace/samples/cancel.sql")
     click("nav:board")
     click("import")
     pg.locator('#file').set_input_files(dict(name="graph.json",mimeType="application/json",

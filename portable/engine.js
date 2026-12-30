@@ -56,13 +56,21 @@ const portableEngine=(()=>{
       if(!s)return
       if(/^(決定事項|決定済み|確定|合意事項|Decision)/i.test(s)){hold=false;previous=0}
       if(/^(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)/i.test(s))hold=true
+      if(patterns.rejectedHeading.test(s)){hold=true;held++}
       if(hold){pending++;previous=0;return}
       const cancel=patterns.cancel.test(s),compact=s.replace(/\s/g,'')
       const h=compact.match(patterns.deadline),f=s.match(patterns.fee)
       const unsupported=cancel&&(!h||!f||compact.split('時間前').length!==2||s.split('%').length!==2||!num(+h[1],1,720)||!num(+f[1],1,100))
       const order=patterns.order.test(s)
       const orderDetail=order||patterns.orderDetail.test(s),cancelDetail=cancel||patterns.cancelDetail.test(s)
-      if(patterns.qualifier.test(s)||unsupported||(!cancel&&s.includes('%'))){
+      if(patterns.rejected.test(s)){
+        if(previous&&(!orderDetail&&!cancelDetail||/上記|前述|直前|この案/.test(s))){
+          candidates=candidates.filter(x=>x.line!==previous)
+          pending++;held++
+        }
+        previous=0;pending++;held++;return
+      }
+      if(patterns.qualifier.test(s)||patterns.exception.test(s)||unsupported||(!cancel&&s.includes('%'))){
         const related=previous&&(candidates.at(-1).kind==='orders'?orderDetail:cancelDetail)
         if(previous&&(related||(!orderDetail&&!cancelDetail&&patterns.continuation.test(s)))){
           candidates=candidates.filter(x=>x.line!==previous)
@@ -106,7 +114,10 @@ const portableEngine=(()=>{
     const alternate={orders:[['O3','C','D','00086',4000],['O4','D','C','791',4000]],
                      payments:[['P3',pickup?'C':'D','791',4000],['P4',pickup?'D':'C','00086',4000]]}
     const trial=(key,fixture)=>({key,fixture,expected:oracle(fixture)})
-    return [{key:'base',fixture:primary,expected},trial('number',probe),trial('amount',varied),trial('alternate',alternate)]
+    const withAmounts=(values)=>({orders:primary.orders.map((row,i)=>[...row.slice(0,-1),values[i]]),
+      payments:primary.payments.map((row,i)=>[...row.slice(0,-1),values[pickup?1-i:i]])})
+    return [{key:'base',fixture:primary,expected},trial('number',probe),trial('amount',varied),trial('alternate',alternate),
+      ...Object.entries(sample.amounts).map(([key,values])=>trial(key,withAmounts(values)))]
   }
   function suggested(o){
     if(o.pairs)return null
@@ -154,16 +165,21 @@ const portableEngine=(()=>{
     })
   }
   async function inspect(o,input){
-    const sql=sqlText(input??sample.sql[o.kind])
+    let sql
+    if(o.mode==='same'){
+      // Check syntax eligibility only. No SQL runs without a comparable fixture.
+      try{sql=sqlText(input??sample.sql[o.kind]);await evaluate(sql,o.kind,[])}
+      catch{sql=undefined}
+    }else sql=sqlText(input??sample.sql[o.kind])
     const question=o.kind==='orders'?'A店で注文しB店で受け取る場合、どの店舗で決済を照合しますか？':`予約のちょうど${o.hours}時間前にキャンセルすると無料ですか？`
     if(o.cardinality==='1:N')return {state:'review',message:'分割決済は対象外です。1対1の条件を確認してください。'}
-    if(o.mode==='same')return {state:'same',message:'同一店舗での受け取りに限定すると、2件の例では店舗の差を検証できません。',question:'注文店舗と受取店舗は常に同じですか？'}
+    if(o.mode==='same')return {state:'same',sql,message:'同一店舗での受け取りに限定すると、2件の例では店舗の差を検証できません。',question:'注文店舗と受取店舗は常に同じですか？'}
     const cases=casesFor(o)
     const rows=await evaluate(sql,o.kind,cases.map(c=>c.fixture))
     const [{fixture,expected}]=cases
     const actual=rows[0],diff=compare(expected,actual)
     const probes=cases.slice(1).map((c,i)=>({...c,actual:rows[i+1],diff:compare(c.expected,rows[i+1]),rows:rows[i+1].length}))
-    return {state:'review',fixture,expected,actual,diff,probes,suiteVersion:2,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
+    return {state:'review',fixture,expected,actual,diff,probes,suiteVersion:3,skipped:[],allMatch:diff.ok&&probes.every(x=>x.diff.ok),question,sql,suggested:suggested(o)}
   }
   async function api(route,body){
     if(route==='config')return sample

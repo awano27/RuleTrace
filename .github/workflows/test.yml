@@ -1,0 +1,32 @@
+name: RuleTrace tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: |
+          python -m pip install ".[test]"
+          python -m playwright install --with-deps chromium
+      - name: Check the portable build
+        run: |
+          python -B portable/build.py
+          git diff --exit-code -- RuleTrace.html
+      - name: Unit and regression tests
+        run: |
+          python -B -m unittest discover -s tests -v
+          python -B -m ruletrace check examples/order.rule.json
+          python -B tests/stdio.py
+      - name: Browser tests
+        run: |
+          python -B tests/browser.py
+          python -B tests/portable.py --browser chromium

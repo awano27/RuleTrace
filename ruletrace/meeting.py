@@ -78,6 +78,9 @@ def parse(text, source="manual"):
             previous=None
         if re.match(r"^[#*\s]*(保留事項|未決事項|検討事項|課題|TODO|Action Items|アクションアイテム)",line,re.I):
             uncertain = True
+        if PATTERNS["rejectedHeading"].match(line):
+            uncertain=True
+            held+=1
         if uncertain:
             pending+=1
             previous=None
@@ -91,7 +94,17 @@ def parse(text, source="manual"):
                                 or not 1<=int(h[1])<=720 or not 1<=int(fee[1])<=100)
         order_detail=order or PATTERNS["orderDetail"].search(line)
         cancel_detail=cancel or PATTERNS["cancelDetail"].search(line)
-        if PATTERNS["qualifier"].search(line) or unsupported or ("%" in line and not cancel):
+        if PATTERNS["rejected"].search(line):
+            if previous and (not order_detail and not cancel_detail or re.search("上記|前述|直前|この案",line)):
+                results=[r for r in results if r.get("line")!=previous]
+                pending+=1
+                held+=1
+            previous=None
+            pending+=1
+            held+=1
+            continue
+        if (PATTERNS["qualifier"].search(line) or PATTERNS["exception"].search(line)
+                or unsupported or ("%" in line and not cancel)):
             related=previous and ((results[-1]["kind"]=="orders" and order_detail) or
                                    (results[-1]["kind"]=="cancel" and cancel_detail))
             if previous and (related or (not order_detail and not cancel_detail and PATTERNS["continuation"].search(line))):

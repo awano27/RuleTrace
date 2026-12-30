@@ -11,6 +11,7 @@ import webbrowser
 from . import VERSION, Problem
 from .cases import clean, draft, inspect, make, read_subject, safe_result
 from .meeting import parse
+from .engine import DEFAULT
 
 WEB=Path(__file__).with_name("web")
 ASSETS={"/":("index.html","text/html"),"/ui.css":("ui.css","text/css"),
@@ -28,7 +29,7 @@ class LocalServer(ThreadingHTTPServer):
 
 def api(app,route,data):
     if route=="/api/config":
-        return dict(version=VERSION,targets=app.targets,workspace=app.workspace,
+        return dict(version=VERSION,targets=app.targets,workspace=app.workspace,customSchema=bool(app.schema and app.schema!=DEFAULT),
                     meeting=(WEB.parent/"samples"/"meeting.txt").read_text("utf-8"),
                     sql={k:read_subject(app.root,v) for k,v in app.targets.items()})
     if route=="/api/meeting":

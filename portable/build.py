@@ -21,7 +21,8 @@ def build():
         raise ValueError("Vendor digest mismatch: sql.js 1.17.0")
     worker=vendor.decode()+"\n;\n"+read(HERE/"worker.js")
     data=json.dumps(dict(
-        version="0.2.1",workspace="portable",
+        version="0.2.2",workspace="portable",
+        amounts=json.loads(read(SAMPLES/"amount-cases.json")),
         patterns=json.loads(read(SAMPLES/"meeting-patterns.json")),
         targets={k:"ruletrace/samples/"+k+".sql" for k in ("orders","cancel")},
         sql={k:read(SAMPLES/(k+".sql")) for k in ("orders","cancel")},
