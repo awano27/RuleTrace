@@ -68,6 +68,7 @@ const inbox=(()=>{
     const e=epoch
     if(demo)return accept(receipt.sample(job.id),e)
     status='copying'
+    show()
     try{
       if(!await writeClipboard(job.prompt)){
         if(current(e)){reset();show()}
@@ -133,6 +134,14 @@ const inbox=(()=>{
     if(method==='return')return L('最大5分待機し、戻った時点のコピー内容を照合のため1回読みます。別の文章でも一度読みますが、今回の回答だけを取り込みます。','For up to five minutes, read the clipboard once on return, even if it contains unrelated text. Only this reply is imported.')
     return L('クリップボードを自動で読みません。回答を貼り付けるか、必要なときに1回読み取ります。','No automatic reads. Paste your reply or request a single clipboard read.')
   }
+  function modePicker(copying=false){
+    const methods=copying?[...new Set([job.mode,'manual'])]:native?['window','return','manual']:['return','manual']
+    const names={window:L('アプリの回答を自動取得','Read the app reply automatically'),
+      return:L('戻ったときにコピー内容を1回取得','Read copied reply once on return'),manual:L('自動取得しない','Manual receipt')}
+    return `<div class="receiveMode"><label for="inboxMode">${L('回答の受け取り方','How to receive the reply')}</label>
+      <select id="inboxMode" ${methods.length===1?'disabled':''}>${methods.map(m=>`<option value="${m}" ${mode===m?'selected':''}>${names[m]}</option>`).join('')}</select>
+      <p class="hint" id="inboxHint">${how(mode)}</p></div>`
+  }
   function form(){
     return `<section class="panel intake">
       <div class="bar"><h2>${L('何について調べますか？','What should Copilot look up?')}</h2></div>
@@ -141,8 +150,7 @@ const inbox=(()=>{
         <label>${L('対象期間','Time range')}<select id="inboxDays">${[7,30,90].map(n=>`<option value="${n}" ${n==days?'selected':''}>${L(`過去${n}日間`,`Last ${n} days`)}</option>`).join('')}</select></label></div>
         <fieldset><legend>${L('調べる資料','Sources to request')}</legend><div class="sourceGrid">${receipt.kinds.map(s=>`<label class="srcChoice">${I(icons[s])}${sourceName(s)}<input type="checkbox" name="inboxSource" value="${s}" ${selected.includes(s)?'checked':''}></label>`).join('')}</div></fieldset>
         <span class="hint">${L('M365 Copilot が参照できる範囲で調べます。アクセスできなかった資料も回答に含めるよう依頼します。','Ask M365 Copilot to use available sources and flag the ones it could not access.')}</span>
-        <div class="receiveMode"><label for="inboxMode">${L('回答の受け取り方','How to receive the reply')}</label><select id="inboxMode">${(native?['window','return','manual']:['return','manual']).map(m=>`<option value="${m}" ${mode===m?'selected':''}>${m==='window'?L('アプリの回答を自動取得','Read the app reply automatically'):m==='return'?L('戻ったときにコピー内容を1回取得','Read copied reply once on return'):L('自動取得しない','Manual receipt')}</option>`).join('')}</select>
-        <p class="hint" id="inboxHint">${how(mode)}</p></div>
+        ${modePicker()}
         <details><summary>${L('依頼文を確認','Preview request')}</summary><pre id="inboxPreview"></pre></details>
         <div class="error" id="inboxError" role="alert"></div>
         <div class="inboxActions">${button('inbox:start',mode==='manual'?T('依頼文をコピー'):L('依頼文をコピーして受信待ち','Copy and wait for reply'),'copy','btn primary')}</div>
@@ -159,6 +167,11 @@ const inbox=(()=>{
         ${button('inbox:practice',mode==='manual'?L('練習依頼をコピー','Copy practice request'):L('練習依頼をコピーして受信待ち','Copy practice request and wait'),'copy','quiet')}</div></aside>`
   }
   function waiting(){
+    if(status==='copying')return `<section class="panel intake await"><div class="body">
+      <h2 role="status">${L('依頼文をコピー中…','Copying the request…')}</h2>
+      <p>${L('受信はまだ始まっていません。受信を中止しても、開始済みのコピーは完了することがあります。','Receipt has not started. Cancelling receipt cannot undo a clipboard write in progress.')}</p>
+      ${modePicker(true)}
+      ${button('inbox:cancel',L('受信を中止','Cancel receipt'),'close')}</div></section>`
     const busy=!!expiry||reading
     const problem=['invalid','denied','unsupported','write','expired'].includes(status)
     const step=job.mode==='window'&&expiry?L('依頼文を貼り付け、送信します。回答の最後までアプリを手前に置いてください。','Paste and send the request. Keep the app in front until the end of the reply.'):
@@ -215,6 +228,16 @@ const inbox=(()=>{
       return
     }
     if(job){
+      // A write is not cancellable. Allow withdrawing consent while it is
+      // pending, but never switch on a new automatic method mid-request.
+      if(status==='copying'){
+        $('#inboxMode').onchange=e=>{
+          if(e.target.value!=='manual'||!e.target.isConnected)return
+          job.mode=mode='manual'
+          show()
+        }
+        return
+      }
       const input=$('#inboxPaste')
       const readButton=$('[data-act="inbox:read"]')
       const armButton=$('[data-act="inbox:arm"]')

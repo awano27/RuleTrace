@@ -62,8 +62,8 @@ def check(browser, file, shots):
     page.wait_for_timeout(75)
     expect(loc("#inboxPaste")).to_have_value("Edited while waiting")
     assert not loc(".evidence").count()
-    page.fill("#inboxPaste", f"RTBEGIN-{key}\nMEETING | RULE | - | 上限は10件です。\n"
-              f"DOC | RULE | - | 上限は20件です。\nMAIL | NA | - | 参照不可\nRTEND-{key}")
+    page.fill("#inboxPaste", f"RTBEGIN-{key}\nMEETING | RULE | - | 料率20%\n"
+              f"DOC | RULE | - | 料率25%\nMAIL | NA | - | 参照不可\nRTEND-{key}")
     click("inbox:paste")
     expect(loc(".inboxResults")).to_contain_text("回答なし")
     expect(loc(".inboxResults")).to_contain_text("参照不可")
@@ -81,6 +81,27 @@ def check(browser, file, shots):
         const read=(a,b)=>receipt.parse(['RTBEGIN-'+id,'DOC | RULE | - | '+a,
             'MAIL | RULE | - | '+b,'RTEND-'+id].join('\\n'),{id,selected})
         return (await read('Limit is 10 files.','Limit is 20 files.')).every(r=>r.conflict)&&
+            (await read('上限は10件です。','上限は20件です。')).every(r=>r.conflict)&&
+            (await read('料率２０．５％','料率25%')).every(r=>r.conflict)&&
+            (await read('保存上限は1,000件','保存上限は1000件')).every(r=>!r.conflict)&&
+            (await read('表示件数は1.0件','表示件数は1件')).every(r=>!r.conflict)&&
+            (await read('上限は１，０００．１００件','上限は1000.1件')).every(r=>!r.conflict)&&
+            (await read('料率0.010%','料率0.01%')).every(r=>!r.conflict)&&
+            (await read('料率 20 %','料率25%')).every(r=>r.conflict)&&
+            (await read('上限10-20件','上限10-25件')).every(r=>r.conflict)&&
+            (await read('気温-10度','気温10度')).every(r=>r.conflict)&&
+            (await read('対象日2025-01-01','対象日2026-01-01')).every(r=>!r.conflict)&&
+            (await read('対象日2025/12/12','対象日2026/12/12')).every(r=>!r.conflict)&&
+            (await read('対象日2025年1月1日','対象日2026年1月1日')).every(r=>!r.conflict)&&
+            (await read('上限9007199254740992件','上限9007199254740993件')).every(r=>r.conflict)&&
+            (await read('料率20%','割引25%')).every(r=>!r.conflict)&&
+            (await read('上限10件','上限10日')).every(r=>!r.conflict)&&
+            (await read('注文番号123','注文番号456')).every(r=>!r.conflict)&&
+            (await read('案件ID: 123','案件ID: 456')).every(r=>!r.conflict)&&
+            (await read('案件ID: 123-456','案件ID: 123-457')).every(r=>!r.conflict)&&
+            (await read('案件番号: AB-123-01','案件番号: AB-123-02')).every(r=>!r.conflict)&&
+            (await read('案件ID: AB123 料率20%','案件ID: AB123 料率25%')).every(r=>r.conflict)&&
+            (await read('参照 AB12','参照 AB13')).every(r=>!r.conflict)&&
             (await read('上限は10件です。','上限は１０件です。')).every(r=>!r.conflict)&&
             (await read('上限は10件です。','保存期間は20日です。')).every(r=>!r.conflict)
     }""")
@@ -422,6 +443,135 @@ def check(browser, file, shots):
     page.close()
 
 
+def resume_checks(browser, file):
+    page = browser.new_page(offline=True, accept_downloads=True, viewport={"width":390, "height":820})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script(MOCK)
+    page.set_default_timeout(4500)
+    page.goto(file.as_uri())
+    loc = page.locator
+
+    def button(action):
+        return loc(f'[data-act="{action}"]:visible').first
+
+    def open_sheet():
+        button("menu").click()
+        button("nav:kit").click()
+        button("kit:handoff").click()
+
+    def export():
+        with page.expect_download() as dl:
+            button("kit:exportchecks").click()
+        data = json.loads(dl.value.path().read_text("utf-8"))
+        if loc("#acConfirmFile").is_visible():
+            loc("#acConfirmFile").click()
+            expect(loc("#acPending")).to_be_empty()
+        return data
+
+    def load(data):
+        payload = data if isinstance(data, bytes) else json.dumps(data).encode()
+        with page.expect_file_chooser() as chooser:
+            button("kit:resumechecks").click()
+        chooser.value.set_files({"name":"practice.json","mimeType":"application/json","buffer":payload})
+
+    open_sheet()
+    page.select_option("#ac-evidence", "sources")
+    page.uncheck('[name=acSource][value="S2"]')
+    page.select_option("#ac-intake", "I3")
+    page.select_option("#ac-delivery", "mcp")
+    for check in ["V1", "V2", "V3"]:
+        page.select_option("#ac-"+check, "PASS")
+    # An attempted download is not proof of a saved file.
+    page.evaluate("()=>{const save=download;download=()=>{download=save}}")
+    button("kit:exportchecks").click()
+    expect(loc("#acConfirmFile")).to_be_visible()
+    assert page.evaluate("!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))")
+    page.select_option("#ac-I3", "BLOCKED")
+    expect(loc("#acConfirmFile")).not_to_be_visible()
+    page.select_option('[data-cause="I3"]', "policy")
+    saved = export()
+    assert saved["method"] == "sources.I3.mcp.S1.S3.S4"
+    assert page.evaluate("window.dispatchEvent(new Event('beforeunload',{cancelable:true}))")
+    page.reload()
+    open_sheet()
+    expect(loc("#ac-V1")).to_have_value("NOT_RUN")
+    load(saved)
+    expect(loc("#ac-V1")).to_have_value("PASS")
+    expect(loc("#ac-V4")).to_have_value("NOT_RUN")
+    expect(loc('[data-cause="I3"]')).to_have_value("policy")
+    expect(loc('[name=acSource][value="S2"]')).not_to_be_checked()
+    assert export() == saved
+    page.select_option("#ac-V4", "PASS")
+    page.once("dialog", lambda d:d.dismiss())
+    load(saved)
+    expect(loc("#acFileStatus")).to_contain_text("現在の記録を残しました")
+    expect(loc("#ac-V4")).to_have_value("PASS")
+    page.once("dialog", lambda d:d.accept())
+    load(saved)
+    expect(loc("#ac-V4")).to_have_value("NOT_RUN")
+
+    # Strict schema, no extra or cross-route fields; atomic rejection.
+    for invalid in [b"{", b"\xff", b" "*33000 + json.dumps(saved).encode(),
+                    {**saved,"format":"ruletrace.project/1"}, {**saved,"extra":"PRIVATE"},
+                    {**saved,"version":"unsupported"}, {**saved,"service_connection_verified":True},
+                    {**saved,"method":"sources.I3.mcp.S1.S3.S4.S4"}, {**saved,"method":"sample.I3.mcp"},
+                    {**saved,"results":{**saved["results"],"S2":{"result":"PASS"}}},
+                    {**saved,"results":{**saved["results"],"I3":{"result":"BLOCKED","reason":"PRIVATE"}}},
+                    {**saved,"results":{**saved["results"],"I3":{"result":"constructor"}}},
+                    {**saved,"results":{**saved["results"],"V4":{"result":"PASS","extra":1}}}]:
+        load(invalid)
+        expect(loc("#acFileStatus")).to_contain_text("読み込めません")
+    assert export() == saved
+
+    # The old format is supported, but aggregates and attestations are never imported.
+    previous = {**saved, "version":"0.7.0-preview", "route_pass_self_reported":True,
+                "source_to_development_self_reported":True,
+                "results":{k:{"result":"PASS"} for k in saved["results"]}}
+    page.once("dialog", lambda d:d.accept())
+    load(previous)
+    expect(loc("#acWitness")).to_be_enabled()
+    expect(loc("#acWitness")).not_to_be_checked()
+    expect(loc("#acEndToEnd")).to_be_disabled()
+    report = export()
+    assert report["version"] == "0.7.0-preview"
+    assert not report["service_connection_verified"] and not report["route_pass_self_reported"]
+    assert not report["source_to_development_self_reported"] and set(report["stage_results"].values()) == {"PASS"}
+    page.select_option("#ac-evidence", "local")
+    page.select_option("#ac-I4", "FAIL")
+    local = export()
+    def delay_load():
+        page.evaluate("""()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){
+             File.prototype.arrayBuffer=read;return new Promise(resolve=>window.releaseRead=()=>resolve(read.call(this)))}}""")
+        load(saved)
+        expect(loc("#acFileStatus")).to_have_attribute("aria-busy", "true")
+    delay_load()
+    page.select_option("#ac-I4", "PASS")
+    page.evaluate("releaseRead()")
+    expect(loc("#acFileStatus")).to_contain_text("読み込みを中止")
+    expect(loc("#ac-I4")).to_have_value("PASS")
+    export()
+    delay_load()
+    page.select_option("#ac-evidence", "sample")
+    page.evaluate("releaseRead()")
+    expect(loc("#ac-evidence")).to_have_value("sample")
+    page.select_option("#ac-delivery", "once")
+    page.select_option("#ac-H0", "BLOCKED")
+    once = export()
+    page.reload()
+    open_sheet()
+    button("lang").click()
+    load(once)
+    expect(loc("#ac-H0")).to_have_value("BLOCKED")
+    assert export() == once
+    load(local)
+    expect(loc("#ac-I4")).to_have_value("FAIL")
+    assert export() == local
+    assert not errors, errors
+    assert page.evaluate("!localStorage.length && !sessionStorage.length && !reads && !writes.length")
+    page.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--browser", nargs="+", choices=["chromium","msedge","chrome"], default=["chromium"])
@@ -433,6 +583,7 @@ if __name__ == "__main__":
             browser=pw.chromium.launch(channel=None if choice=="chromium" else choice)
             try:
                 check(browser, args.file.resolve(), args.shots)
-                print(choice, browser.version, "app handoff, destination, copy isolation and 27-case worksheet passed")
+                resume_checks(browser, args.file.resolve())
+                print(choice, browser.version, "handoff, destination, copy isolation and worksheet save/reopen passed")
             finally:
                 browser.close()

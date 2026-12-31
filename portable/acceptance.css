@@ -2,6 +2,10 @@
 .acceptance [hidden]{display:none!important}
 .acceptance .hgroup,.acTally,.acConfig fieldset,.acConfig fieldset label{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .acceptance .hgroup{justify-content:space-between}
+.acFiles{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#acFileStatus:empty,#acPending:empty{display:none}
+#acFileStatus{margin:0 0 16px;padding:10px 14px;background:#edf2ff;color:#28428a;border-radius:9px;font-size:13px;line-height:1.65}
+.acGrid #acPending{font-weight:600;color:#895415}
 .acConfig{margin-bottom:18px}
 .acMethods,.acGrid,.acRow{display:grid;align-items:start;gap:16px}
 .acMethods{grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr))}

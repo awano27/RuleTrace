@@ -166,7 +166,19 @@ namespace RuleTrace
                 window.press=a=>document.querySelector('[data-act=""'+a+'""]').click();
                 return navigator.clipboard.writeText.toString().includes('window.copies')
             })()") == "true", "synthetic clipboard unavailable");
-            await host.Web.ExecuteScriptAsync("press('inbox:demo')");
+            // A delayed copy cannot start the native reader after opt-out.
+            await host.Web.ExecuteScriptAsync(@"{
+                const clipboard=navigator.clipboard, write=clipboard.writeText;
+                clipboard.writeText=()=>new Promise(resolve=>window.finishWrite=()=>{clipboard.writeText=write;resolve()});
+                press('inbox:practice');
+                const method=document.getElementById('inboxMode');
+                method.value='manual';method.dispatchEvent(new Event('change'));
+                finishWrite();
+            }");
+            await Until(host, "document.querySelector('.await')?.innerText.includes('依頼文をコピーしました')", "opt out while copying");
+            Check(calls == 0 && await host.Web.ExecuteScriptAsync("!reads && !copies.length") == "true",
+                "opt-out started a native or clipboard read");
+            await host.Web.ExecuteScriptAsync("press('inbox:clear');press('inbox:demo')");
             await Until(host, "document.querySelector('#inboxResult') && !copies.length && !reads", "demo");
             await host.Web.ExecuteScriptAsync(@"press('inbox:clear');
                 chrome.webview.postMessage('receive:1234');
@@ -285,7 +297,7 @@ namespace RuleTrace
                 document.querySelector('.prExpected').innerText.includes('v2') &&
                 document.querySelector('.prForm').innerText.includes('うち改訂 1件')", "current shared version");
             await host.Web.ExecuteScriptAsync("confirmReview()");
-            await Until(host, @"copies.length===6 && copies[5].includes('nextOffset') &&
+            await Until(host, @"copies.length===6 && copies[5].includes('nextOffset') && copies[5].includes('pageToken') &&
                 ['get_decisions','get_open_questions','get_changes','search_context','直前・ちょうど・直後','修正案'].every(x=>copies[5].includes(x)) &&
                 !/FictionalPrivateName|キャンセル料|25%|料率を更新|\.exe|--project|[a-f0-9]{12}/.test(copies[5])",
                 "copy only the query, never the project or settings");
@@ -312,6 +324,189 @@ namespace RuleTrace
             await Until(host, "document.querySelector('#prShared')?.textContent.includes('1件')", "fixture for MCP checks");
             Check(await host.Web.ExecuteScriptAsync("!reads && copies.length===6") == "true", "no implicit clipboard writes");
             Console.WriteLine("Synthetic M365 selection, encrypted store, revision, approval and revoke passed.");
+        }
+
+        private static async Task ReportChecks(Host host)
+        {
+            // Write through WebView2, without opening a system download dialog.
+            string path = Path.Combine(Environment.CurrentDirectory, "test-handoff.json");
+            Microsoft.Web.WebView2.Core.CoreWebView2DownloadOperation download = null;
+            host.Web.DownloadStarting += (sender, e) => {
+                e.ResultFilePath = path;
+                e.Handled = true;
+                download = e.DownloadOperation;
+            };
+            await host.Web.ExecuteScriptAsync(@"actOn('nav:kit');actOn('kit:handoff');
+                for(const id of ['V1','V2','V3']){
+                    const select=document.getElementById('ac-'+id);
+                    select.value='PASS';select.dispatchEvent(new Event('change',{bubbles:true}));
+                }
+                actOn('kit:exportchecks')");
+            for (int i = 0; i < 120 && (download == null || download.State ==
+                 Microsoft.Web.WebView2.Core.CoreWebView2DownloadState.InProgress); i++) await Task.Delay(75);
+            Check(download != null && download.State == Microsoft.Web.WebView2.Core.CoreWebView2DownloadState.Completed &&
+                File.Exists(path), "isolated WebView2 download");
+            string record = File.ReadAllText(path);
+            Check(record.Contains("ruletrace-app-check/1") && !record.Contains("Practice") &&
+                !record.Contains("25%") && !record.Contains("RTBEGIN"), "report scope");
+            await host.Web.ExecuteScriptAsync("document.getElementById('acConfirmFile').click()");
+            await Until(host, "document.getElementById('acPending').textContent===''", "confirmed file");
+            host.Web.Reload();
+            await Until(host, "document.getElementById('inboxMode')", "reload to fresh app");
+            // Supply only our downloaded file, never the user's file picker.
+            await host.Web.ExecuteScriptAsync(@"{
+                const click=k=>document.querySelector('[data-act=""'+k+'""]').click();
+                click('nav:kit');click('kit:handoff');
+                const content=" + ProjectData.Json().Serialize(record) + @";
+                const original=HTMLInputElement.prototype.click;
+                HTMLInputElement.prototype.click=function(){
+                    HTMLInputElement.prototype.click=original;
+                    if(this.type!=='file')throw Error('file input expected');
+                    const transfer=new DataTransfer();
+                    transfer.items.add(new File([content],'practice.json',{type:'application/json'}));
+                    this.files=transfer.files;this.dispatchEvent(new Event('change'));
+                };
+                click('kit:resumechecks');
+            }");
+            await Until(host, @"['V1','V2','V3'].every(id=>document.getElementById('ac-'+id)?.value==='PASS') &&
+                document.getElementById('ac-V4').value==='NOT_RUN' && !document.getElementById('acWitness').checked",
+                "reopen the Windows report before V4");
+            Console.WriteLine("WebView2 report download, reload, restore and unconfirmed attestations passed.");
+        }
+
+        private static async Task SharingChecks()
+        {
+            string root = Path.Combine(Environment.CurrentDirectory, "test-sync");
+            var writer = new ProjectWriter(root);
+            var p = (Project)writer.Apply(new Dictionary<string,object> {
+                { "op", "create" }, { "id", "" }, { "name", "Practice" }, { "generation", 0 }
+            });
+            foreach (string title in new[] { "Fee", "Limit" })
+                p = (Project)writer.Apply(new Dictionary<string,object> {
+                    { "op", "append" }, { "id", p.id }, { "generation", p.generation }, { "name", "" },
+                    { "title", title }, { "entry", "" }, { "state", "RULE" }, { "summary", "25%" },
+                    { "note", "" }, { "source", "DOC" }, { "date", "-" }
+                });
+            Action<int> grant = pos => {
+                var now = writer.Read(p.id);
+                writer.Apply(new Dictionary<string,object> {
+                    { "op", "access" }, { "id", p.id }, { "generation", now.generation },
+                    { "entry", now.items[pos].id }, { "version", 1 }, { "hours", 1 }
+                });
+            };
+            using (var host = new Host(Simulate, Path.Combine(Environment.CurrentDirectory, "sync-profile"), root))
+            {
+                host.ShowInTaskbar = false;
+                host.Opacity = 0;
+                host.Show();
+                await host.Initialize();
+                await Until(host, "document.getElementById('inboxMode')", "second profile");
+                await host.Web.ExecuteScriptAsync(@"window.actOn=k=>document.querySelector('[data-act^=""'+k+'""]').click();
+                    window.returnToBoard=()=>{window.dispatchEvent(new Event('focus'));
+                        document.dispatchEvent(new Event('visibilitychange'))};
+                    actOn('nav:projects')");
+                await Until(host, "document.querySelector('.prList')?.innerText.includes('共有中 0件')", "start private");
+                grant(0);
+                await host.Web.ExecuteScriptAsync("returnToBoard()");
+                await Until(host, "document.querySelector('.prList')?.innerText.includes('共有中 1件')", "list on return");
+                await host.Web.ExecuteScriptAsync("actOn('projects:pick:')");
+                await Until(host, "document.querySelector('#prShared')?.innerText.includes('1件')", "open project");
+                await host.Web.ExecuteScriptAsync(@"actOn('projects:edit:');
+                    document.querySelector('#prText').value='Unfinished draft'");
+                grant(1);
+                await host.Web.ExecuteScriptAsync("returnToBoard()");
+                await Task.Delay(150);
+                Check(await host.Web.ExecuteScriptAsync("document.querySelector('#prText')?.value==='Unfinished draft'") == "true",
+                    "refresh replaced a draft");
+                await host.Web.ExecuteScriptAsync("actOn('close')");
+                await Until(host, "document.querySelector('#prShared')?.innerText.includes('2件')", "refresh after dialog");
+                await host.Web.ExecuteScriptAsync(@"window.delayNextStop=()=>{
+                    const commit=projectData.commit;
+                    window.releaseStop=null;
+                    projectData.commit=async(...args)=>{
+                        projectData.commit=commit;
+                        const saved=await commit(...args);
+                        await new Promise(resolve=>window.releaseStop=resolve);
+                        return saved;
+                    };
+                    actOn('projects:stop:');
+                };delayNextStop()");
+                await Until(host, "window.releaseStop", "individual stop persisted, acknowledgement pending");
+                await host.Web.ExecuteScriptAsync("actOn('nav:inbox'); actOn('nav:projects')");
+                await Until(host, "document.querySelector('#prShared')?.hasAttribute('aria-busy')", "stop still pending after returning");
+                await host.Web.ExecuteScriptAsync("releaseStop()");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('1件') &&
+                    document.querySelector('[data-act=""projects:reload""]:enabled') &&
+                    document.querySelector('[data-act^=""projects:stop:""]:enabled')", "unlock unchanged project on completion");
+                grant(writer.Read(p.id).items.FindIndex(e => e.until == 0));
+                await host.Web.ExecuteScriptAsync("returnToBoard()");
+                await Until(host, "document.querySelector('#prShared')?.innerText.includes('2件')", "both grants restored");
+                await host.Web.ExecuteScriptAsync("actOn('projects:stop:')");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('1件') &&
+                    document.querySelector('#toast').textContent.includes('1件')", "individual stop with remaining count");
+                Check(writer.Read(p.id).items.Count(e => e.Shared(ProjectData.Now)) == 1, "individual stop on disk");
+                grant(writer.Read(p.id).items.FindIndex(e => e.until == 0));
+                await host.Web.ExecuteScriptAsync("returnToBoard()");
+                await Until(host, "document.querySelector('#prShared')?.innerText.includes('2件')", "external grant");
+                // Delay only the first acknowledgement, after the real encrypted write.
+                await host.Web.ExecuteScriptAsync("delayNextStop()");
+                await Until(host, "window.releaseStop", "pending individual stop");
+                Check(writer.Read(p.id).items.Count(e => e.Shared(ProjectData.Now)) == 1, "first stop persisted");
+                await host.Web.ExecuteScriptAsync("actOn('projects:stopall');actOn('projects:stopall')");
+                host.Close();
+                Check(!host.IsDisposed && host.Visible, "closed before queued stop");
+                host.Web.Reload();
+                await Task.Delay(180);
+                await host.Web.ExecuteScriptAsync("returnToBoard();releaseStop()");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('0件') &&
+                    !document.querySelector('[data-act=""projects:stopall""]')", "queued stop all");
+                Check(writer.Read(p.id).items.All(e => e.until == 0), "stop all left active grants");
+                grant(0);
+                await host.Web.ExecuteScriptAsync("returnToBoard()");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('1件') &&
+                    document.querySelector('[data-act=""projects:stopall""]')", "zero to one after focus");
+                grant(1);
+                await host.Web.ExecuteScriptAsync("actOn('projects:stopall')");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('2件') &&
+                    document.querySelector('#toast').textContent.includes('確認できません') &&
+                    document.getElementById('prStopWarning')", "stale stop not reported as success");
+                await host.Web.ExecuteScriptAsync("actOn('projects:stopall')");
+                await Until(host, "document.querySelector('#prShared')?.innerText.includes('0件')", "retry stop all");
+                Check(writer.Read(p.id).items.All(e => e.until == 0), "retry left active grants");
+                grant(0);
+                await host.Web.ExecuteScriptAsync("returnToBoard()");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('1件') &&
+                    !document.getElementById('prStopWarning')", "old warning cleared after retry");
+                await host.Web.ExecuteScriptAsync(@"{
+                    const access=projectHandoff.access;
+                    projectHandoff.access=()=>new Promise((_,reject)=>window.failStop=()=>{
+                        projectHandoff.access=access;reject(Error('synthetic stop failure'))
+                    });
+                    actOn('projects:stopall');actOn('nav:inbox');
+                    document.getElementById('toast').classList.remove('show');failStop();
+                }");
+                await Until(host, @"document.getElementById('inboxMode') &&
+                    !document.getElementById('toast').classList.contains('show')", "no unrelated stop notice");
+                await host.Web.ExecuteScriptAsync("actOn('nav:projects')");
+                await Until(host, @"document.getElementById('prStopWarning') &&
+                    document.querySelector('#prShared')?.innerText.includes('1件')", "show deferred warning in original project");
+                await host.Web.ExecuteScriptAsync("actOn('projects:stopall')");
+                await Until(host, @"document.querySelector('#prShared')?.innerText.includes('0件') &&
+                    !document.getElementById('prStopWarning')", "deferred stop recovered");
+                await host.Web.ExecuteScriptAsync(@"{
+                    const read=projectData.read;
+                    projectData.read=async()=>{throw Error('synthetic read failure')};
+                    window.dispatchEvent(new Event('focus'));
+                    projectData.read=read;
+                }");
+                await Until(host, @"document.querySelector('[role=alert]')?.innerText.includes('共有が続いている可能性') &&
+                    !document.querySelector('#prShared')", "read failure must not imply access stopped");
+                await host.Web.ExecuteScriptAsync("actOn('projects:reload')");
+                await Until(host, "document.querySelector('#prShared')?.innerText.includes('0件')", "recover failed refresh");
+                await ReportChecks(host);
+                host.Close();
+            }
+            Console.WriteLine("Project list, focus, edit preservation, pending stop, external changes and retry passed.");
         }
 
         private static int calls, cancelled;
@@ -352,6 +547,7 @@ namespace RuleTrace
                         ReplacementChecks();
                         await RangeChecks(host);
                         await BrowserChecks(host);
+                        await SharingChecks();
                         result = 0;
                     }
                     catch (Exception ex) { Console.Error.WriteLine(ex.ToString()); }

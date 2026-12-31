@@ -165,5 +165,6 @@ const projectData=(()=>{
     local.set(p.id,p)
     return p
   }
-  return {native:!!host,normal,current,active,same,sensitive,needsReview,resolved,warning,line,dateOK,read,index,commit,serialize,restore}
+  function stopPending(busy){host?.postMessage(busy?'stopping':'settled')}
+  return {native:!!host,normal,current,active,same,sensitive,needsReview,resolved,warning,line,dateOK,read,index,commit,serialize,restore,stopPending}
 })()

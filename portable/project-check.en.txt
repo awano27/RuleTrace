@@ -1,4 +1,4 @@
-RuleTrace v0.7.0-preview — check the M365 and GitHub Copilot handoff
+RuleTrace v0.7.1-preview — check the M365 and GitHub Copilot handoff
 
 Use an approved PC and fictional data only. Mark prohibited steps BLOCKED.
 Opening the kit does not sign in, send a prompt or change any client settings.
@@ -40,6 +40,10 @@ in an empty practice workspace to distinguish decisions from open questions.
 Use Ask M365 to enter “Is exactly 48 hours free?” and go to the source picker.
 Return without sending this query or searching real work sources.
 
+Save the checklist separately from the project. Before restarting, choose Save
+route report and verify the JSON file. Choose Record handoff checks and then
+Open saved report to resume your observations.
+
 4  Optional Windows MCP check
 Only use approved local MCP servers and authorized configuration changes.
 Clients running as the same Windows user with this project configuration can
@@ -53,6 +57,7 @@ command and arguments before granting any client permissions. Leave protections
 in place if blocked. Use step 3 only when manual transfer is permitted.
 
 Use Review scope and request to check locally allowed versions and counts.
+If results change during a multi-page read, discard the pages and start again.
 In a fresh chat, ask “Run the RuleTrace get_decisions and get_open_questions
 tools for this project, report the results separately and do not edit files.”
 Verify the actual tool calls and returned data, not just the model's answer.

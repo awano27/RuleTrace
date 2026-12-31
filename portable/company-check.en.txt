@@ -16,7 +16,7 @@ checks from 06-acceptance.en.md. Only open 07-practice in GitHub Copilot.
 The parent folder contains the answer key. Verify permission before sharing.
 Save route report exports methods and outcomes without certifying a connection.
 
-Optional app reply check for v0.7.0-preview
+Optional app reply check for v0.7.1-preview
 This exercise is independent of steps 1–4. It is excluded from the SQL report.
 1  Open RuleTrace.html. Choose EN, M365 replies, Run rehearsal. Clear, select
    the receipt method, then Copy practice request and wait. No topic is needed.

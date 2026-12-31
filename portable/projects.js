@@ -6,6 +6,8 @@ const projects=(()=>{
   let catalog={projects:[],skipped:0,command:''},project=null,serial=0,expiry
   let needle='',scope='all'
   const pending=new Set(),downloads=new Map()
+  const stops=new Map(),unconfirmed=new Map()
+  let refreshId=0,writeRevision=0,afterDialog=false
   const name=()=>project?.name
   function reset(){
     needle='';scope='all'
@@ -57,7 +59,7 @@ const projects=(()=>{
       <p>${L('渡す決定と質問を選び、影響するファイルや必要なテストを調べてもらいます。','Select decisions and questions to investigate affected files and tests.')}</p>
       <button class="btn primary" data-act="projects:brief" disabled>${I('right')}${L('依頼文を確認','Review brief')}<span id="prCount">0</span></button>
       ${db.native?`<div class="prDivider"></div>
-        <h3>${L('直接連携','Direct access')} · MCP</h3><p id="prShared">${p.accessUnknown?L('共有状態は未確認','Sharing unverified'):L(`${count}件を共有中。許可した現行版だけを読み取れます。`,`${count} shared. Only approved current versions are readable.`)}</p>
+        <h3>${L('直接連携','Direct access')} · MCP</h3><p id="prShared" role="status" data-count="${count}">${p.accessUnknown?L('共有状態は未確認','Sharing unverified'):L(`${count}件を共有中。許可した現行版だけを読み取れます。`,`${count} shared. Only approved current versions are readable.`)}</p>
         ${catalog.command&&!p.accessUnknown?button('projects:preview',L('共有内容と依頼文を確認','Review scope and request'),'list','btn mini'):''}
         ${button('projects:setup',L('設定例と使い方','Setup and usage'),'code','quiet')}
         ${p.accessUnknown||p.items.some(e=>e.until>Date.now())?button('projects:stopall',L('この案件の共有を全て停止','Stop all sharing'),'close','quiet prStop'):''}`:
@@ -68,11 +70,22 @@ const projects=(()=>{
       ${button('projects:ask',L('M365 で再確認','Ask M365 again'),'chat','btn mini')}</section>
       </aside>`
   }
+  function stopNotice(p){
+    const targets=unconfirmed.get(p.id)
+    if(!targets||p.accessUnknown)return ''
+    for(const target of targets){
+      if(!p.items.some(e=>(!target||e.id===target)&&e.until>Date.now()))targets.delete(target)
+    }
+    if(!targets.size){unconfirmed.delete(p.id);return ''}
+    return `<div class="prWarn" id="prStopWarning" role="alert">${L(
+      '前回の共有停止を確認できませんでした。共有中の項目を確認し、停止する場合はもう一度実行してください。',
+      'A previous stop was unconfirmed. Check what is still shared and retry if needed.')}</div>`
+  }
   function workspace(p){
     const counts=key=>p.items.filter(e=>displayState(e)===key).length
     const choices=[['all',L('すべて','All')],...['RULE','OPEN','DROP'].map(k=>[k,status(k)+' · '+counts(k)]),
       ['changes',L('改訂あり','Revised')],...(db.native?[['shared',L('共有中','Shared')]]:[])]
-    return `${p.accessUnknown?`<div class="prWarn" role="alert">${esc(db.warning('access'))}</div>`:''}
+    return `${p.accessUnknown?`<div class="prWarn" role="alert">${esc(db.warning('access'))}</div>`:stopNotice(p)}
       <div class="prTools">${button('nav:inbox',L('M365 で調べる','Ask M365'),'inbox','btn primary')}${p.accessUnknown?'':button('projects:add',L('要点を追加','Add item'),'plus')}</div>
       ${pending.has(p.id)?`<div class="prWarn prTools" role="status">${downloads.get(p.id)===p.generation?
         L('保存先で今回の JSON を確認してください。保存できなかった場合は再度「ファイルに保存」を押します。','Check for the new JSON file. If the download was blocked, try Save file again.')+
@@ -133,6 +146,7 @@ const projects=(()=>{
       L('まだ要点がありません。M365 の回答から「プロジェクトに残す」を選ぶか、要点を追加してください。','No entries yet. Keep a reply from M365 or add an item manually.')}</div>`
     $('#prEntries').onchange=updateCount
     updateCount()
+    stopControls()
   }
   function render(){
     const p=project
@@ -153,19 +167,56 @@ const projects=(()=>{
         if(saved&&live()){use(saved);await show()}
       }catch(e){if(live())error(e)}
     }
-    if(!p)return
+    clearTimeout(expiry)
+    if(!p){
+      if(db.native&&catalog.nextExpiry)expiry=setTimeout(refresh,Math.max(10,catalog.nextExpiry-Date.now()+25))
+      return
+    }
     $('#prSelect').onchange=e=>show(e.target.value)
     $('#prSearch').oninput=e=>{needle=e.target.value;list()}
     $('#prFilter').onchange=e=>{scope=e.target.value;list()}
     list()
-    clearTimeout(expiry)
     const times=p.items.filter(active).map(e=>e.until)
     if(times.length)expiry=setTimeout(()=>{
       if(view==='projects'&&project===p&&$('#prEntries'))render()
     },Math.max(10,Math.min(...times)-Date.now()+25))
   }
+  // Recheck native permissions when the operator returns. A focus event must
+  // not replace a draft, switch projects, or race a write or a newer read.
+  async function refresh(){
+    const anchor=$('.projects')
+    if(!db.native||view!=='projects'||!anchor||document.hidden||stops.has(project?.id))return
+    if(D.open){afterDialog=true;return}
+    const seq=++refreshId,p=project
+    const live=()=>{
+      if(seq!==refreshId||!anchor.isConnected||view!=='projects'||p!==project||stops.has(p?.id))return false
+      if(D.open){afterDialog=true;return false}
+      return true
+    }
+    try{
+      const next=p?await db.read(p.id):await db.index()
+      if(!live())return
+      if(p){
+        if(!$('#prShared').hasAttribute('aria-busy')&&JSON.stringify(next)===JSON.stringify(p)&&
+           visibleCount(p)===Number($('#prShared').dataset.count))return
+        project=next
+      }else catalog=next
+      render()
+    }catch{
+      if(!live())return
+      M.innerHTML=`<div class="panel body"><p role="alert">${L('共有状態を確認できません。共有が続いている可能性があります。再読込してください。',
+        'Could not verify sharing. Access may still be active. Refresh to check.')}</p>${button('projects:reload',L('再読込','Retry'),'restore')}</div>`
+    }
+  }
+  window.addEventListener('focus',refresh)
+  document.addEventListener('visibilitychange',refresh)
+  document.addEventListener('close',e=>{
+    if(e.target===D&&afterDialog){afterDialog=false;refresh()}
+  },true)
   async function show(id=project?.id){
-    const seq=++serial
+    const seq=++serial,revision=writeRevision
+    afterDialog=false
+    clearTimeout(expiry)
     const here=()=>view==='projects'&&seq===serial
     M.innerHTML=`<p role="status">${L('プロジェクトを確認中…','Checking projects…')}</p>`
     try{
@@ -173,6 +224,7 @@ const projects=(()=>{
       const found=id&&index.projects.some(p=>p.id===id)
       const p=found?await db.read(id):null
       if(!here())return
+      if(writeRevision!==revision)return show(id)
       catalog=index
       if(id!==project?.id||p?.generation!==project?.generation)reset()
       project=p;render()
@@ -180,6 +232,71 @@ const projects=(()=>{
       if(!here())return
       M.innerHTML=`<div class="panel body"><p role="alert">${esc(e.message)}</p>${button('projects:reload',L('再読込','Retry'),'restore')}</div>`
     }
+  }
+  function stopControls(){
+    const op=stops.get(project?.id)
+    if(!op)return
+    $('#prShared').setAttribute('aria-busy','true')
+    $('#prShared').textContent=(op.all?L('この案件の共有を全て停止中…','Stopping all sharing…'):
+      L('選んだ項目の共有を停止中…','Stopping sharing for this item…'))+
+      L(' 完了までアプリを閉じないでください。',' Keep the app open until this finishes.')
+    for(const el of M.querySelectorAll('[data-act^="projects:"]'))
+      el.disabled=el.dataset.act!=='projects:stopall'||op.all
+  }
+  async function stopSharing(p,item){
+    const running=stops.get(p.id)
+    if(running){
+      if(!item)running.all=true
+      stopControls()
+      return
+    }
+    const op={all:!item},request=serial
+    stops.set(p.id,op)
+    ++refreshId
+    let next=p,verified=false
+    try{
+      if(stops.size===1)db.stopPending(true)
+      stopControls()
+      // Only stop-all may follow an individual stop. Carry forward precisely
+      // the generation we wrote; never replay a write over a concurrent edit.
+      let target=item
+      for(;;){
+        const saved=await hand.access(next,target,0)
+        next=await db.read(p.id)
+        if(next.accessUnknown||next.generation!==saved.generation||
+           (target?next.items.find(e=>e.id===target.id)?.until!==0:next.items.some(e=>e.until!==0)))break
+        if(!target||!op.all){verified=true;break}
+        target=null
+      }
+    }catch{
+      // A timeout or conflict is not proof that access ended.
+    }finally{
+      stops.delete(p.id)
+      ++writeRevision
+      if(!stops.size)db.stopPending(false)
+    }
+    const failure=L('共有の停止を確認できません。再読込後に共有状態を確認し、必要なら再試行してください。','Could not confirm the stop. Check access after reloading and retry if needed.')
+    if(!verified){
+      if(!unconfirmed.has(p.id))unconfirmed.set(p.id,new Set())
+      unconfirmed.get(p.id).add(op.all?'':item.id)
+    }
+    if(view!=='projects'||request!==serial||project!==p){
+      if(view==='projects'&&project?.id===p.id){
+        if(!verified&&$('#prShared'))toast(failure)
+        refresh()
+      }
+      return
+    }
+    if(!verified){
+      toast(failure)
+      return show()
+    }
+    project=next
+    render()
+    const count=visibleCount(next)
+    toast(op.all?L(`「${p.name}」の共有を全て停止しました。以前のコピーは回収できません。`,`Stopped all sharing in ${p.name}. Previous copies cannot be recalled.`):
+      L(`「${item.title}」の共有を停止しました。残り${count}件を共有中です。以前のコピーは回収できません。`,
+        `Stopped sharing “${item.title}”. ${count} still shared. Previous copies cannot be recalled.`))
   }
   function saved(p){
     use(p,true);show()
@@ -271,20 +388,7 @@ const projects=(()=>{
     if(cmd==='configcopy')return copyField($('#prConfig'))
     if(cmd==='share'&&item&&catalog.command)return hand.grant(p,item,changed)
     if(cmd==='share')return hand.setup(p,'')
-    if(cmd==='stop'&&item||cmd==='stopall'){
-      const request=serial
-      const sameView=()=>view==='projects'&&request===serial&&p===project
-      try{
-        const next=await hand.access(p,item,0)
-        if(!sameView())return
-        toast(L(`「${p.name}」の共有を停止しました。以前のコピーは回収できません。`,`Sharing stopped in ${p.name}. Previous copies cannot be recalled.`))
-        await changed(next)
-      }catch(e){
-        if(!sameView())return
-        toast(e.message)
-        await show()
-      }
-    }
+    if(cmd==='stop'&&item||cmd==='stopall')return stopSharing(p,cmd==='stop'?item:null)
   }
   function reconcile(previous){
     if(view==='projects'&&project===previous&&$('#prEntries'))show()

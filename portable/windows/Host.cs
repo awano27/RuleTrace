@@ -25,6 +25,7 @@ namespace RuleTrace
         private readonly ProjectWriter projects;
         private readonly WebView2 browser;
         private CancellationTokenSource pending;
+        private bool stopping;
         private string request;
         internal CoreWebView2 Web { get { return browser.CoreWebView2; } }
 
@@ -43,7 +44,12 @@ namespace RuleTrace
                 }
             };
             Controls.Add(browser);
-            FormClosing += delegate { Cancel(); };
+            FormClosing += (sender, e) => {
+                // A second, queued stop may still be waiting for the generation
+                // returned by the first write. Keep the WebView alive until then.
+                if (stopping && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; return; }
+                Cancel();
+            };
         }
 
         internal async Task Initialize()
@@ -71,13 +77,19 @@ namespace RuleTrace
                     allowed ? "OK" : "Forbidden", "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store");
             };
             Web.NavigationStarting += (sender, e) => {
-                if (e.Uri != Page) e.Cancel = true;
+                if (e.Uri != Page || stopping) e.Cancel = true;
                 else Cancel();
             };
             Web.NewWindowRequested += (sender, e) => e.Handled = true;
-            Web.ProcessFailed += delegate { Cancel(); };
+            Web.ProcessFailed += delegate { Stopping(false); Cancel(); };
             Web.WebMessageReceived += OnCommand;
             Web.Navigate(Page);
+        }
+
+        private void Stopping(bool busy)
+        {
+            stopping = busy;
+            Text = busy ? "RuleTrace — 共有を停止中 / Stopping sharing…" : "RuleTrace — M365 Copilot";
         }
 
         private void Cancel()
@@ -95,6 +107,11 @@ namespace RuleTrace
             try { message = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
             if (message == null || message.Length > 8192) return;
+            if (message == "stopping" || message == "settled")
+            {
+                Stopping(message == "stopping");
+                return;
+            }
             if (message.StartsWith("project:", StringComparison.Ordinal))
             {
                 if (message.Length < 23 || message[20] != ':') return;

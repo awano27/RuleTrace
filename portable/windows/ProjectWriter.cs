@@ -40,19 +40,23 @@ namespace RuleTrace
         {
             var rows = new List<object>();
             int skipped = 0;
+            long now = Now, nextExpiry = 0;
             foreach (string id in Ids())
             {
                 try
                 {
                     var p = Read(id);
+                    var shared = p.items.Where(e => e.Shared(now)).ToList();
+                    foreach (var entry in shared)
+                        if (nextExpiry == 0 || entry.until < nextExpiry) nextExpiry = entry.until;
                     rows.Add(new { p.id, p.name, count = p.items.Count, accessUnknown = p.AccessUnknown,
-                        shared = p.AccessUnknown ? (int?)null : p.items.Count(e => e.Shared(Now)) });
+                        shared = p.AccessUnknown ? (int?)null : shared.Count });
                 }
                 catch (Exception) { ++skipped; }
             }
             string exe = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
                 "RuleTrace-MCP.exe");
-            return new { projects = rows, skipped, command = File.Exists(exe) ? exe : "" };
+            return new { projects = rows, skipped, nextExpiry, command = File.Exists(exe) ? exe : "" };
         }
 
         private void Write(Project p, bool create)

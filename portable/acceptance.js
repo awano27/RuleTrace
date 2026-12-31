@@ -2,6 +2,11 @@
 // never promote a local rehearsal or model answer to proof of a connection.
 const handoffChecks=(()=>{
   const sheets=new Map()
+  const unsaved=new Set()
+  let loadId=0
+  window.addEventListener('beforeunload',e=>{
+    if(unsaved.size){e.preventDefault();e.returnValue=''}
+  })
   const route={evidence:'local',intake:'I1',delivery:'brief'}
   const sourceIds=['S1','S2','S3','S4']
   let requested=[...sourceIds]
@@ -28,21 +33,22 @@ const handoffChecks=(()=>{
     if(!sheets.has(key))sheets.set(key,{rows:{},witness:false,continuous:false})
     return sheets.get(key)
   }
-  function sections(){
+  function sections(method=route,sources=requested){
     const results=[]
+    const rehearsal=method.evidence==='local',mcp=method.delivery==='mcp'
     const group=(name,title,ids)=>results.push({name,title,ids})
-    if(realSources())group('sources',L('元資料との照合','Check original sources'),requested)
-    const intake=local()?['I4','I5']:[route.intake,'I4','I5',...(route.intake==='I1'?[]:['I6'])]
+    if(method.evidence==='sources')group('sources',L('元資料との照合','Check original sources'),sources)
+    const intake=rehearsal?['I4','I5']:[method.intake,'I4','I5',...(method.intake==='I1'?[]:['I6'])]
     group('intake',L('回答の取り込み','Check intake'),intake)
-    if(!local()&&once()){
+    if(!rehearsal&&method.delivery==='once'){
       group('delivery',L('一度だけ渡す','One-time handoff'),['H0'])
       return results
     }
     group('project',L('案件の保存と改訂','Save and revise'),versions)
-    if(!local())group('delivery',direct()?L('直接読み取り','Direct reads'):L('依頼文の引き渡し','Review and paste'),
-      direct()?['G1','G2','G3']:['H1','H2'])
-    group('development',L('開発と再調査','Investigate and follow up'),local()?['D2']:['D1','D2'])
-    if(!local()&&direct())group('revocation',L('改訂・停止・期限','Revise, stop and expire'),['G4','G5','G6','G7','G8'])
+    if(!rehearsal)group('delivery',mcp?L('直接読み取り','Direct reads'):L('依頼文の引き渡し','Review and paste'),
+      mcp?['G1','G2','G3']:['H1','H2'])
+    group('development',L('開発と再調査','Investigate and follow up'),rehearsal?['D2']:['D1','D2'])
+    if(!rehearsal&&mcp)group('revocation',L('改訂・停止・期限','Revise, stop and expire'),['G4','G5','G6','G7','G8'])
     return results
   }
   const row=id=>sheet().rows[id]||{result:'NOT_RUN'}
@@ -55,10 +61,11 @@ const handoffChecks=(()=>{
   const attested=()=>routeReady()&&sheet().witness
   const fullReady=()=>realSources()&&!once()&&attested()&&passed(allIds())
   const fullRun=()=>fullReady()&&sheet().continuous
+  const stagesById={sources:/^S/,intake:/^I/,handoff:/^[VHG]/,development:/^D/}
   function stages(){
     if(local())return {}
     const ids=allIds(),results={}
-    for(const [key,pattern] of Object.entries({sources:/^S/,intake:/^I/,handoff:/^[VHG]/,development:/^D/})){
+    for(const [key,pattern] of Object.entries(stagesById)){
       const group=ids.filter(id=>pattern.test(id))
       if(group.length)results[key]=['FAIL','BLOCKED','NOT_RUN','PASS'].find(code=>group.some(id=>row(id).result===code))
     }
@@ -66,11 +73,91 @@ const handoffChecks=(()=>{
   }
   function report(){
     // No raw input, account name, path, project IDs, reply or free text.
-    return {format:'ruletrace-app-check/1',version:cfg.version,method:routeKey(),
+    return {format:'ruletrace-app-check/1',version:sheet().from||cfg.version,method:routeKey(),
       results:Object.fromEntries(allIds().map(id=>[id,row(id)])),
       stage_results:stages(),route_pass_self_reported:attested(),
       source_to_development_self_reported:fullRun(),
       service_connection_verified:false}
+  }
+  // Parse into a separate sheet. Only fixed choices can enter the UI; never
+  // trust a file as evidence of a connection or a user's acknowledgement.
+  function decode(data){
+    function check(ok){if(!ok)throw Error('invalid')}
+    function fields(value,keys){
+      check(value&&typeof value==='object'&&!Array.isArray(value)&&
+        Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k)))
+    }
+    fields(data,['format','version','method','results','stage_results','route_pass_self_reported',
+      'source_to_development_self_reported','service_connection_verified'])
+    check(data.format==='ruletrace-app-check/1'&&[cfg.version,'0.7.0-preview'].includes(data.version)&&
+      data.service_connection_verified===false&&typeof data.route_pass_self_reported==='boolean'&&
+      typeof data.source_to_development_self_reported==='boolean'&&typeof data.method==='string')
+    const [evidence,intake,delivery,...sources]=data.method.split('.')
+    if(data.method!=='local'){
+      check(['sample','sources'].includes(evidence)&&['I1','I2','I3'].includes(intake)&&
+        ['once','brief','mcp'].includes(delivery))
+      const ordered=sourceIds.filter(id=>sources.includes(id))
+      check((evidence==='sources'?sources.length>0:!sources.length)&&
+        ordered.length===sources.length&&ordered.join('.')===sources.join('.'))
+    }
+    const method=evidence==='local'?{evidence,intake:'I1',delivery:'brief'}:{evidence,intake,delivery}
+    const ids=sections(method,sources).flatMap(group=>group.ids)
+    fields(data.results,ids)
+    const rows={}
+    const validResult=value=>typeof value==='string'&&Object.hasOwn(outcomes(),value)
+    for(const id of ids){
+      const item=data.results[id]
+      check(validResult(item?.result))
+      const issue=['FAIL','BLOCKED'].includes(item.result)
+      fields(item,issue?['result','reason']:['result'])
+      if(issue)check(typeof item.reason==='string'&&Object.hasOwn(causes(),item.reason))
+      rows[id]=item
+    }
+    const keys=evidence==='local'?[]:Object.keys(stagesById).filter(k=>ids.some(id=>stagesById[k].test(id)))
+    fields(data.stage_results,keys)
+    check(keys.every(k=>validResult(data.stage_results[k])))
+    return {method,sources,rows}
+  }
+  function open(){
+    const area=$('.acceptance'),ticket=++loadId
+    const live=()=>ticket===loadId&&area.isConnected&&!D.open
+    const picker=document.createElement('input')
+    picker.type='file';picker.accept='.json,application/json'
+    picker.onchange=async()=>{
+      const file=picker.files[0]
+      if(!file||!live())return
+      const status=$('#acFileStatus')
+      status.setAttribute('aria-busy','true')
+      status.textContent=L('記録を確認中…','Checking report…')
+      try{
+        if(file.size>32768)throw Error('limit')
+        const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+        if(!live())return
+        const {method,sources,rows}=decode(data)
+        const existing=sheets.get(data.method)
+        if(existing&&Object.values(existing.rows).some(r=>r.result!=='NOT_RUN')&&
+           !confirm(L(`経路 ${data.method} の記録が既にあります。この経路の判定をファイルの内容で置き換えますか？`,
+             `Replace the existing observations for ${data.method} with the saved report?`))){
+          $('#acFileStatus').textContent=L('現在の記録を残しました。','Kept the current record.')
+          return
+        }
+        Object.assign(route,method)
+        if(sources.length)requested=sources
+        sheets.set(data.method,{rows,witness:false,continuous:false,from:data.version})
+        unsaved.delete(data.method)
+        show()
+        window.scrollTo(0,0)
+      }catch{
+        if(live())$('#acFileStatus').textContent=L('読み込めません。連携チェックの結果 JSON を選んでください。現在の記録は保持しています。',
+          'Could not open this file. Choose a handoff report JSON. Current observations were kept.')
+      }finally{
+        if(status.isConnected&&ticket===loadId){
+          status.removeAttribute('aria-busy')
+          if(D.open)status.textContent=''
+        }
+      }
+    }
+    picker.click()
   }
   function choices(options,value){
     return Object.entries(options).map(([k,v])=>projectReview.option(k,v,k===value)).join('')
@@ -132,6 +219,11 @@ const handoffChecks=(()=>{
       attested()?L('受け渡し経路は合格（自己申告）','Handoff passed (self-reported)'):
       routeReady()?L('実際の受け渡しを確認して記録します。','Confirm the handoff you observed.'):''
     $('#acOutcome').textContent=local()?L('端末内の予行のみ','Local rehearsal only'):[status,remaining].filter(Boolean).join(' ')
+    const dirty=unsaved.has(routeKey())
+    $('#acPending').textContent=!dirty?'':sheet().downloaded?
+      L('保存先で今回の JSON を確認してください。中止した場合は保存をやり直せます。','Check the new JSON file in your downloads. If cancelled, try saving again.'):
+      L('この経路に未保存の変更があります。','Unsaved changes on this route.')
+    $('#acConfirmFile').hidden=!dirty||!sheet().downloaded
   }
   function show(){
     const sectionsHTML=sections().map(({name,title,ids},i)=>`<section class="panel acSection">
@@ -139,8 +231,11 @@ const handoffChecks=(()=>{
       ${ids.map(entry).join('')}</section>`).join('')
     M.innerHTML=`<div class="lab kit acceptance">
       <div class="hgroup"><div><h1>${L('両アプリの連携チェック','App handoff checks')}</h1>
-      <p class="meta">${L('全27項目から選んだ経路に必要なものだけを表示します。タブを閉じる前に結果を保存してください。','Only relevant checks appear out of 27. Save each route before closing this tab.')}</p></div>
-      ${button('kit:back',L('キットに戻る','Back to kit'),'restore','btn mini')}</div>
+      <p class="meta">${L('全27項目から必要なものを表示します。再読込や終了の前に、経路ごとに結果を保存してください。','Only relevant checks appear out of 27. Save each route before reloading or closing.')}</p></div>
+      <div class="acFiles">${button('kit:resumechecks',L('保存した結果を開く','Open saved report'),'folder','btn mini')}
+      ${button('kit:back',L('キットに戻る','Back to kit'),'restore','btn mini')}</div></div>
+      <p id="acFileStatus" role="status">${sheet().from?L(`v${sheet().from} の記録です。再保存しても元の版を保持します。判定を見直し、合格の自己申告は再度確認してください。`,
+        `Opened a v${sheet().from} report. Saving keeps the original version. Review the results and confirm any attestations again.`):''}</p>
       ${method()}
       <div class="acGrid"><div>${sectionsHTML}</div>
       <aside class="panel body"><h2>${L('選択中の経路','Selected route')}</h2>
@@ -150,13 +245,27 @@ const handoffChecks=(()=>{
         <label class="option" ${local()?'hidden':''}><input type="checkbox" id="acWitness">${L('利用条件を満たし、両アプリの受け渡しを実際に確認しました。','I confirmed the prerequisites and observed the handoff between both apps.')}</label>
         <label class="option" ${realSources()&&!once()?'':'hidden'}><input type="checkbox" id="acEndToEnd">${L('同じ架空資料から開発・再調査まで、一連の操作で確認しました。','I used the same fictional sources through development and follow-up in one run.')}</label>
         <p id="acOutcome" role="status"></p>
+        <p id="acPending" role="status"></p>
         ${button('kit:exportchecks',L('この経路の結果を保存','Save route report'),'save','btn primary')}
+        <button id="acConfirmFile" class="btn mini" hidden>${I('check')}${L('保存したファイルを確認しました','I verified the saved file')}</button>
         <p>${L('方式と判定・理由のみの JSON です。接続を自動認定せず、本文や案件名を保存しません。','JSON records methods and outcomes only. No automatic certification, reply text or project names.')}</p>
         ${button('kit:projects',L('確認手順を開く','Open instructions'),'list','btn mini')}
         ${button('kit:clearchecks',L('この経路の記録を消す','Clear this record'),'restore','quiet')}
       </aside></div></div>`
     progress()
+    $('#acConfirmFile').onclick=()=>{
+      if(!sheet().downloaded)return
+      unsaved.delete(routeKey())
+      sheet().downloaded=false
+      progress()
+    }
     $('.acceptance').onchange=e=>{
+      ++loadId
+      const status=$('#acFileStatus')
+      if(status.hasAttribute('aria-busy')){
+        status.removeAttribute('aria-busy')
+        status.textContent=L('記録を変更したため、ファイルの読み込みを中止しました。','Report loading cancelled because you edited the record.')
+      }
       const target=e.target,{method,check,cause}=target.dataset
       if(method){
         route[method]=target.value
@@ -184,16 +293,21 @@ const handoffChecks=(()=>{
       if(cause&&Object.hasOwn(causes(),target.value)&&!target.hidden)data.rows[cause].reason=target.value
       if(target.id==='acWitness'){data.witness=target.checked&&routeReady();data.continuous=false}
       if(target.id==='acEndToEnd')data.continuous=target.checked&&fullReady()
+      data.downloaded=false
+      unsaved.add(routeKey())
       progress()
     }
   }
   function save(){
     download('ruletrace-app-check-'+routeKey()+'.json',JSON.stringify(report(),null,2)+'\n')
+    sheet().downloaded=true
+    progress()
   }
   function clear(){
     if(!confirm(L('選択中の経路の確認記録だけを消しますか？','Clear observations for this route only?')))return
     sheets.delete(routeKey())
+    unsaved.delete(routeKey())
     show()
   }
-  return {show,save,clear}
+  return {show,save,open,clear}
 })()

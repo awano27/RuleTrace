@@ -126,6 +126,7 @@ const companyKit=(()=>{
       show();window.scrollTo(0,0);return
     }
     if(op==='exportchecks')return handoffChecks.save()
+    if(op==='resumechecks')return handoffChecks.open()
     if(op==='clearchecks')return handoffChecks.clear()
     if(op==='practice')return download('RuleTrace-07-practice.zip',
       Uint8Array.from(atob(cfg.practiceZip),c=>c.charCodeAt(0)),'application/zip')

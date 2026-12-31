@@ -117,6 +117,7 @@ async def run(folder):
             tools = (await client.list_tools()).tools
             assert {t.name for t in tools} == NAMES
             assert all(t.annotations.readOnlyHint and not t.annotations.destructiveHint for t in tools)
+            assert all("pageToken" in t.inputSchema["properties"] for t in tools)
 
             async def call(name="get_decisions", **args):
                 result = await asyncio.wait_for(client.call_tool(name, args), 5)
@@ -209,12 +210,77 @@ async def run(folder):
                 page1 = await client.call_tool(name, args)
                 first = json.loads(page1.content[0].text)
                 assert first["nextOffset"] == 20 and len(first["items"]) == 20
+                # A sequential legacy client may still use the previous offset alone.
                 page2 = await client.call_tool(name, dict(args,offset=first["nextOffset"]))
                 last = json.loads(page2.content[0].text)
                 assert last["nextOffset"] is None and len(last["items"]) == 2
                 assert len({i["reference"] for i in first["items"]+last["items"]}) == 22
-            a = allow(a,None,0)
+
+            async def page(name, **args):
+                result = await client.call_tool(name, args)
+                assert not result.isError, result.content
+                return json.loads(result.content[0].text)
+
+            async def stale(name, **args):
+                result = await client.call_tool(name, args)
+                text = result.content[0].text
+                assert result.isError and "restart" in text.lower() and "offset 0" in text
+                assert all(x not in text for x in ["Practice", "Public", "HIDDEN", "items", a["id"]])
+
+            # 22 -> 21 still has another page. Counting alone cannot detect a shift.
+            first = await page("get_decisions")
+            pos = next(i for i,e in enumerate(a["items"]) if e["id"] == first["items"][0]["reference"])
+            a = allow(a, pos, 0)
+            await stale("get_decisions", offset=20)
+            await stale("get_decisions", offset=20, pageToken=first["pageToken"])
+            again = await page("get_decisions")
+            tail = await page("get_decisions", offset=20, pageToken=again["pageToken"])
+            assert {r["reference"] for r in again["items"] + tail["items"]} == {
+                e["id"] for e in a["items"] if e["until"] > int(time.time()*1000)}
+            assert len(tail["items"]) == 1
+            for name, args in [("get_decisions", {}), ("search_context", {"query": "Practice"})]:
+                first = await page(name, **args)
+                assert first["nextOffset"] == 20 and first["pageToken"]
+                continuation = dict(offset=20, pageToken=first["pageToken"])
+                last = await page(name, **args, **continuation)
+                assert len(last["items"]) == 1 and last["nextOffset"] is last["pageToken"] is None
+                if args:
+                    await stale(name, query="Public", **continuation)
+                await stale("get_changes", **continuation)
+                await stale(name, **args, offset=20, pageToken="X"*44)
+                first = await page(name, **args)
+                revoked = first["items"][0]["reference"]
+                pos = next(i for i, entry in enumerate(a["items"]) if entry["id"] == revoked)
+                a = allow(a, pos, 0)
+                await stale(name, **args, offset=20)
+                await stale(name, **args, **continuation)
+                fresh = await page(name, **args)
+                expected = {e["id"] for e in a["items"] if e["until"] > int(time.time()*1000)}
+                assert {e["reference"] for e in fresh["items"]} == expected and len(expected) == 20
+                assert last["items"][0]["reference"] in expected and revoked not in expected
+                assert fresh["nextOffset"] is None
+                a = allow(a, pos)
+            # Expire the synthetic grants without bumping the saved generation.
+            first = await page("get_decisions")
+            subprocess.run([driver, "--expire", a["id"]], check=True, timeout=5)
+            await stale("get_decisions", offset=20, pageToken=first["pageToken"])
             assert not await call()
+            for pos in range(len(a["items"])-21, len(a["items"])):
+                item = a["items"][pos]
+                a = add(a, item["title"], "New question", state="OPEN", entry=item["id"])
+                a = allow(a, pos)
+            questions = await page("get_open_questions")
+            changes = await page("get_changes")
+            for name, result in [("get_open_questions", questions), ("get_changes", changes)]:
+                assert result["nextOffset"] == 20
+                tail = await page(name, offset=20, pageToken=result["pageToken"])
+                assert len({r["reference"] for r in result["items"] + tail["items"]}) == 21
+            item = a["items"][-1]
+            a = add(a, item["title"], "New decision", entry=item["id"])
+            await stale("get_open_questions", offset=20, pageToken=questions["pageToken"])
+            await stale("get_changes", offset=20, pageToken=changes["pageToken"])
+            a = allow(a,None,0)
+            assert not await call() and not await call("get_open_questions") and not await call("get_changes")
 
             # Corruption or a different project's bytes cannot revive an old grant.
             path.write_bytes((root / (b["id"] + ".rtp")).read_bytes())
@@ -225,7 +291,7 @@ async def run(folder):
             assert path.read_bytes() == b"invalid synthetic fixture"
             assert command(op="index")["skipped"] == 1
             assert (await client.call_tool("get_decisions", {})).isError
-    print("MCP SDK: 4 tools, WebView2 fixture, two projects, private versions, revocation, expiry and corruption passed.")
+    print("MCP SDK: 4 tools, stable and changed pages, WebView2 fixture, two projects, private versions, revocation, expiry and corruption passed.")
 
 
 if __name__ == "__main__":

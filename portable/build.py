@@ -16,7 +16,7 @@ VENDOR=HERE/"vendor"/"sql.js"
 OUT=ROOT/"RuleTrace.html"
 VERSION="0.4.0"
 # VERSION tracks the public download links. The build is a separate preview.
-BUILD_VERSION="0.7.0-preview"
+BUILD_VERSION="0.7.1-preview"
 
 def read(path):
     return path.read_text("utf-8")

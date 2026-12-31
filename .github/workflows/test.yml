@@ -36,3 +36,46 @@ jobs:
           python -B tests/receipt.py --browser chromium
           python -B tests/projects.py --browser chromium
           python -B tests/app_integration.py --browser chromium
+
+  windows:
+    name: Windows x64 · WebView2 and project MCP
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install the MCP test client
+        run: python -m pip install ".[copilot]"
+      - name: Prepare WebView2 on the hosted runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # build.py checks the pinned SDK digest before extracting any files.
+          $package = 'microsoft.web.webview2.1.0.4443.33.nupkg'
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/$package" -OutFile "$env:RUNNER_TEMP\WebView2.nupkg"
+          $client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $installed = foreach ($root in 'HKLM:\SOFTWARE\WOW6432Node', 'HKCU:\Software') {
+            $version = Get-ItemPropertyValue -LiteralPath "$root\$client" -Name pv -ErrorAction SilentlyContinue
+            if ($version -and [version]$version -gt [version]'0.0.0.0') { $version }
+          }
+          if (-not $installed) {
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $signature = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|, )O=Microsoft Corporation(?:,|$)') {
+              throw 'Unexpected WebView2 installer signature'
+            }
+            $process = Start-Process -FilePath $installer -ArgumentList '/silent','/install' -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "WebView2 setup failed ($($process.ExitCode))" }
+          }
+      - name: Test the Windows app and all four read-only MCP tools
+        shell: pwsh
+        run: python -B portable/windows/build.py --sdk "$env:RUNNER_TEMP\WebView2.nupkg" --test output/windows-check
+      - name: Check the embedded HTML matches the checked-in build
+        run: git diff --exit-code -- RuleTrace.html

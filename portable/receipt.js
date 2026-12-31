@@ -111,12 +111,22 @@ For cancellations, use "Cancellations are free at least N hours before the booki
     function quantity(text){
       const line=text.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim().replace(/[。.]+$/,'')
       const values=[]
-      const shape=line.replace(/\d+(?:[.,]\d+)*/g,(value,at)=>{
-        if(/[a-z_\/]/.test(line[at-1]||''))return value
-        values.push(value)
-        return '#'
-      })
-      if(!values.length||shape.replace(/[^a-z\u3040-\u30ff\u3400-\u9fff]/g,'').length<3)return null
+      const numbers=/\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{4}年\d{1,2}月\d{1,2}日|[+-]?\d+(?:[.,]\d+)*/g
+      const shape=line.replace(numbers,(value,at)=>{
+        // Keep identifiers, dates, versions and ambiguous separators literal.
+        const before=line.slice(0,at)
+        if(/[a-z_\/]$|(?:番号|コード|\bid|\bno\.?)\s*[:#-]?\s*[a-z0-9_.\/-]*$/.test(before)||
+           !/^[-+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value))return value
+        const separator=/\d *$/.test(before)&&/^[+-]/.test(value)?value[0]:''
+        if(separator)value=value.slice(1)
+        // Work in decimal strings so long counts cannot round to the same value.
+        let [whole,part='']=value.replace(/[+,]/g,'').split('.')
+        whole=whole.replace(/^(-?)0+(?=\d)/,'$1')
+        part=part.replace(/0+$/,'')
+        values.push(part?whole+'.'+part:whole==='-0'?'0':whole)
+        return separator+'#'
+      }).replace(/ *# */g,'#')
+      if(!values.length||shape.replace(/[^a-z\u3040-\u30ff\u3400-\u9fff]/g,'').length<2)return null
       return {shape,values:values.join('|')}
     }
     const quantities=new Map(results.filter(r=>r.state==='RULE').map(r=>[r,quantity(r.content)]))

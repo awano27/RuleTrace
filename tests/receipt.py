@@ -101,6 +101,38 @@ def verify(browser, file):
     assert js("[reads,writes.length]") == [0, 0]
     click("inbox:clear")
 
+    # A pending write must never arm a mode the operator has just declined.
+    for end in ("manual", "cancel", "leave", "denied"):
+        js("""()=>{const clip=navigator.clipboard, write=clip.writeText
+            clip.writeText=()=>new Promise((resolve,reject)=>{
+                window.endCopy=denied=>{clip.writeText=write;denied?reject(Error('denied')):resolve()}
+            })}""")
+        page.fill("#inboxTopic", "架空の料率")
+        click("inbox:start")
+        if end == "leave":
+            click("nav:projects")
+            click("nav:inbox")
+        elif end == "cancel":
+            click("inbox:cancel")
+        else:
+            page.select_option("#inboxMode", "manual")
+        js("denied=>endCopy(denied)", end == "denied")
+        returned("not a reply")
+        assert count() == 0
+        assert not button("inbox:arm").count() and not button("inbox:cancel").count()
+        if end == "leave":
+            expect(page.locator("#inboxMode")).to_have_value("return")
+            continue
+        key = page.inner_text("#inboxKey")
+        paste(framed(key, "MEETING | RULE | - | 料率20%", "MAIL | RULE | - | 料率25%"))
+        expect(page.locator(".evidence").filter(has_text="候補が競合")).to_have_count(2)
+        assert not page.locator("[name=brief]").count()
+        click("inbox:keep:0")
+        expect(page.locator("#prState")).to_have_value("OPEN")
+        expect(page.locator("#prState")).to_be_disabled()
+        click("close")
+        click("inbox:clear")
+
     # A custom scope, a single read on return despite overlapping focus events,
     # missing sources, summaries outside the two SQL templates and explicit review.
     page.fill("#inboxTopic", "店舗受取の返金ルール")

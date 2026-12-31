@@ -20,9 +20,13 @@ RuleTrace | M365 Copilot アプリから GitHub Copilot へ（Windows x64 プレ
    案件ごとに同梱の RuleTrace-MCP.exe を使う設定を確認します。設定変更は自動で行いません。
    「この版を共有」で許可するまで本文は渡りません。同じ Windows ユーザーでその設定を使う
    クライアントも読めます。「共有を停止」しても、渡したコピーは回収できません。
+   個別停止後は残り件数を確認します。「この案件の共有を全て停止」を続けて押した場合は、
+   処理が終わり、共有中が0件になるまで待ちます。確認できない場合は再読込して再試行します。
    共有状態が未確認なら再読込し、解消しない場合は「この案件の共有を全て停止」を実行します。
    05-project-check.ja.txt と 06-acceptance.ja.md を参照し、「社内確認キット」→
    「連携結果を記録」で結果を残せます。GitHub Copilot で開くのは 07-practice だけです。
+   再起動前に「この経路の結果を保存」で JSON を保存し、保存先を確認します。
+   再開時は「連携結果を記録」→「保存した結果を開く」で判定と理由を読み込みます。
 
 受信は開始後最大5分、1回限りです。Windows UI Automation を使い、最前面の対応アプリで
 今回の開始・終了の目印を探します。アカウントや回答元の真正性は確認できません。
@@ -56,6 +60,10 @@ Windows account and configuration can read them. Revoking access cannot
 recall earlier copies. If sharing is unverified, refresh and use Stop all sharing
 if needed. Follow 05-project-check.en.txt and 06-acceptance.en.md. Choose Record
 handoff checks in Workplace check. Open only 07-practice in GitHub Copilot.
+After stopping one grant, check the remaining count. If you also choose Stop all
+sharing, wait for zero shared items. Refresh and retry if the stop is unconfirmed.
+Before restarting, choose Save route report and check the downloaded JSON.
+To resume, choose Record handoff checks and then Open saved report.
 
 Windows UI Automation looks for this request's markers in the supported foreground
 app for up to five minutes, once per request. No account or origin verification,

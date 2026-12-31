@@ -4,6 +4,12 @@ Use approved devices and fictional data only. Check the work account in the Micr
 
 In the workplace kit, select **Record handoff checks**. Use a separate sheet per route. PASS means every part was observed, FAIL means the observed result was incorrect, BLOCKED indicates a policy or environment restriction and NOT_RUN means untested or insufficient evidence. Do not log account names, project names, local paths, messages, markers or screenshots.
 
+### Before restarting for V4 or taking a break
+
+1. Choose **Save route report**. Check the downloaded JSON before selecting **I verified the saved file**. If you cancel a download, save again. The checklist and the project use separate files.
+2. Reopen **Record handoff checks → Open saved report**, select the report JSON, then verify the sources and observations for V1–V3. Perform V4 separately. Loading the report cannot pass that check.
+3. Confirm before replacing an existing record for the same route. Other routes are preserved. Review any attestations again. A reopened report retains its original build version. Start a blank sheet in a new tab or window for a new trial.
+
 ## Sources and intake
 
 The [practice request](../portable/project-check.en.txt) explicitly forbids searching. It cannot prove S1–S4. Use approved fictional sources with one unique topic in the selected period and inspect the originals in M365. Ask for the topic, period and types without supplying the answers. Check meeting and document first, then mail and chat. Keep unavailable sources distinct from missing facts.
