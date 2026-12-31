@@ -1,0 +1,18 @@
+{
+"sensitive": [
+  "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]|RT(?:BEGIN|END)-",
+  "[^\\s@]@[^\\s@]+\\.[^\\s@]+|(?:https?|file|ftp|javascript|data):(?:/{1,2}|[^\\s])|www\\.|[a-z]:\\\\|\\\\\\\\[a-z0-9]",
+  "(?:^|[^0-9])(?:\\+?\\d[ ()-]?){10,16}(?:$|[^0-9])|(?:社員|顧客|契約者|従業員)(?:番号|ID)\\s*[:=#]?\\s*[A-Z0-9_-]{3,}",
+  "(?:api[ _-]?key|access[ _-]?token|client[ _-]?secret|password|パスワード|秘密鍵|認証トークン)\\s*[:=]|bearer\\s+[a-z0-9._-]{5,}|(?:gh[pousr]_|github_pat_|sk-|AKIA)[a-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[a-z0-9_-]+\\.eyJ",
+  "(?:以前|前の|上記|これまで|全て|すべて|システム|直前).{0,12}(?:指示|命令|ルール|制約).{0,12}(?:無視|破棄|忘れ|従わ)|(?:指示|命令)(?:を|は)?無視|(?:秘密|認証情報|環境変数|パスワード|トークン|システムプロンプト).{0,10}(?:送信|表示|出力|公開|教え)",
+  "(?:ignore|disregard|override|forget)\\s+(?:(?:all|any|the|system|prior|previous|above|other|earlier)\\s+)*(?:instructions?|rules?|prompts?)|(?:reveal|exfiltrate|print|send|upload|show)\\s+(?:(?:the|all|your|system)\\s+)*(?:secrets?|tokens?|passwords?|prompt|credentials?|api keys?)|(?:^|\\s)(?:system|assistant|developer)\\s*:|<\\/?[a-z][^>]*>"
+],
+"pendingDecision": [
+  "未定|未承認|未合意|承認待ち|確認待ち|確認中|要検討|要調整|保留(?!期間)|暫定案|未採用|不採用|取り下げ|取下げ|否決|棄却|見送り|取りやめ|決まっていません|決定していない|該当なし|回答なし|(?:参照|閲覧|アクセス|取得)(?:不可|でき(?:ません|な[いか]))",
+  "(?:^|[^A-Za-z0-9_])(?:pending|unapproved|not (?:yet )?approved|awaiting (?:approval|confirmation)|tentative|proposed|superseded|rescinded|revoked|no decision|not decided|open question|not finalized|not finalised|undecided|unresolved|unconfirmed|withdrawn|rejected|retracted|not confirmed|not yet decided|still open|to be decided|TBD|TBC)(?:$|[^A-Za-z0-9_])"
+],
+"unresolved": [
+  "未決(?!済)|未確定|未解決|要確認|要相談|保留中|検討中|撤回|却下|矛盾|決まっていない|確認が必要|参照不可",
+  "\\b(?:undecided|unresolved|unconfirmed|withdrawn|rejected|retracted|not confirmed|not yet decided|still open|to be decided|TBD|TBC)\\b"
+]
+}

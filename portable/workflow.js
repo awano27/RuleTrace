@@ -47,13 +47,16 @@ const portableUI=(()=>{
     else toast(msg)
   }
   async function copy(text,el){
+    const source=el||M.firstElementChild
+    const current=()=>copyStillCurrent(source,el?text:undefined)
     try{
-      await navigator.clipboard.writeText(text)
+      if(!await writeClipboard(text)||!current())return
       if(D.open){
         const box=$('#copyStatus')
         if(box)box.textContent=T('コピーしました。Copilot に貼り付けてください。')
       }else toast(T('コピーしました'))
     }catch{
+      if(!current())return
       if(!el){
         modal(T('手動でコピー'),`<textarea readonly id="copyDraft">${esc(text)}</textarea>`,button('close',T('閉じる')))
         el=$('#copyDraft')
@@ -78,13 +81,18 @@ const portableUI=(()=>{
     if($('#sharePoints'))$('#sharePoints').onchange=e=>$('#ghDraft').value=github(e.target.checked)
   }
   function guide(){
-    M.innerHTML=`<div class="hgroup"><div><h1>${T("2つの Copilot と使う")}</h1><p class="meta">${T("ブラウザー内で検証します。アカウントの接続や追加設定は不要です。")}</p></div></div>
+    M.innerHTML=`<div class="hgroup"><div><h1>${T("2つの Copilot と使う")}</h1></div></div>
+      <section class="panel body prForm"><h2>${L('資料から選んだ仕様を引き継ぐ','Keep decisions for your next task')}</h2>
+      <p>${L('M365 の回答から必要な要点を保存し、GitHub Copilot に渡す版を選びます。依頼文のコピーは追加設定不要です。Windows 版では案件ごとの読み取りを許可できます。','Save selected findings from M365 and choose the version to share. Copy a brief with no setup, or enable project-scoped access in the Windows build.')}</p>
+      <div class="prTools">${button('nav:inbox',L('M365 で調べる','Ask M365'),'inbox','btn primary')}${button('nav:projects',L('プロジェクトを開く','Open projects'),'folder')}</div></section>
+      <h2 class="prSection">${L('SQL の動作を確認する','Check a SQL query')}</h2>
       <div class="journey">${[
       ['01','note','M365 Copilot',T('会議から決定事項を取り出します。'),'import',T('会議を取り込む')],
       ['02','diff','GitHub Copilot',T('選んだ条件と架空例を渡します。'),'handoff',T('依頼文を確認')],
       ['03','code','RuleTrace',T('返ってきたSQLを同じ例で試します。'),'nav:sql',T('回答を貼り付け')]
       ].map(([num,ic,label,sub,act,btn])=>`<section class="panel body"><div class="spread">${box(ic)}<span>${num}</span></div><h2>${label}</h2><p>${sub}</p>${button(act,btn,'right','btn mini')}</section>`).join('')}</div>
-      <section class="panel body rows"><div class="spread"><h2>${L('社内で使う前に','Before using at work')}</h2>${button('nav:kit',L('社内確認キット','Workplace check'),'check','btn mini')}</div><h2>${T("取り扱うデータ")}</h2><p>${T("会議からは注文と決済、キャンセルの条件を抽出します。独自の条件にはカスタムルールを使えます。画面を閉じると入力と履歴は消えます。次回使う条件は JSON に保存し、テスト一覧から読み込めます。")}</p>
+      <section class="panel body rows"><div class="spread"><h2>${L('社内で使う前に','Before using at work')}</h2>${button('nav:kit',L('社内確認キット','Workplace check'),'check','btn mini')}</div><h2>${T("取り扱うデータ")}</h2><p>${L('SQL の試行履歴は画面を閉じると消えます。次回使う条件は JSON に保存し、テスト一覧から読み込めます。プロジェクトに残した要点は別に管理します。','SQL trial history is cleared on close. Save a JSON test and reopen it from Tests to reuse conditions. Saved project entries are managed separately.')}</p>
+      <p>${projectReview.where()} ${L('回答をクリアしても保存済みの要点や共有許可は消えません。','Clearing a reply does not remove saved items or revoke access.')}</p>
       <p>${T("会議の原文はコピー用の依頼文に含めません。会社の共有ルールに従い、Copilot に貼り付ける内容を確認してください。SQL の実行環境はこのページに含まれる SQLite です。")}</p></section>`
   }
   function editor(s){

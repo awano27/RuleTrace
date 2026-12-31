@@ -8,9 +8,21 @@ The meeting says 48 hours. An email still says 24. Which cancellation cutoff sho
 
 RuleTrace **organizes the Microsoft 365 Copilot app’s reply by source**. Select the decisions you can share to prepare a request for GitHub Copilot to check the code, identify gaps and propose fixes and tests. This also works for UI and API changes.
 
-**[Download standalone HTML](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html)** · [Windows x64 ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Windows-x64-v0.5.0-preview.zip) · [Workplace check](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Company-Check-v0.5.0-preview.zip)
+**[Download standalone HTML](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace.html)** · [Windows x64 ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Windows-x64-v0.7.0-preview.zip) · [Workplace check](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Company-Check-v0.7.0-preview.zip)
 
-Open `RuleTrace.html` in Edge or Chrome and select **EN → M365 replies → Run rehearsal**. Try it without accounts or real meetings. These downloads are from [v0.5.0-preview](https://github.com/awano27/RuleTrace/releases/tag/v0.5.0-preview).
+Open `RuleTrace.html` in Edge or Chrome and select **EN → M365 replies → Run rehearsal**. Try it without accounts or real meetings. These downloads are from [v0.7.0-preview](https://github.com/awano27/RuleTrace/releases/tag/v0.7.0-preview).
+
+> **v0.7.0-preview** lets you [compare versions](docs/project-diff.png) when a later email changes a meeting decision. Start with the standalone HTML. To let GitHub Copilot read approved versions directly, use the Windows app with an authorized MCP configuration. [Workplace checks](docs/copilot-app-acceptance.en.md)
+
+### Check an approved workflow
+
+Choose **Workplace check → Record handoff checks**. Select your sources, intake method and destination. The [27 checks](docs/copilot-app-acceptance.en.md) cover source verification, replies, private revisions, delivery, code investigation and revocation. Choose **Open instructions → Save practice code (ZIP)**. Extract the archive and open only `07-practice` in GitHub Copilot. Keep the answer sheet separate. Save a JSON report per route before closing the tab. It separates handoff results from model performance and excludes project text. Local rehearsals cannot certify a connection.
+
+[See a sample checklist](docs/acceptance.en.png) with fictional meeting notes verified and Windows capture blocked by policy.
+
+Use **Change destination** to file an answer in another project without leaving the reply. Share saved items from Projects after review. On Windows, **Review scope and request** shows the local permissions and lets you copy just the instruction for GitHub Copilot. Compare actual tool results in a fresh chat. Permission to read Microsoft 365 content does not by itself authorize transferring it to GitHub Copilot.
+
+When upgrading an earlier Windows preview, stop its shares first. Verify the path to the new `RuleTrace-MCP.exe` in the approved configuration, reopen GitHub Copilot and grant only the versions you still need. An older running server keeps its previous behavior.
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/m365-mobile.en.png">
@@ -26,13 +38,32 @@ Open `RuleTrace.html` in Edge or Chrome and select **EN → M365 replies → Run
 
 | Version or mode | How to get the M365 Copilot reply |
 | --- | --- |
-| [Windows x64](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Windows-x64-v0.5.0-preview.zip) | This preview is unsigned. If your organization permits it, extract the ZIP and open `RuleTrace.exe`. Choose **Read the app reply automatically**. Keep the supported Windows app in front until the reply finishes. If the app exposes its text, you can skip copying the reply. [Startup guide](portable/windows/START.txt) |
-| [Standalone HTML](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html) | Copy the entire reply block and return. RuleTrace reads clipboard text once and accepts only a matching, correctly formatted reply. |
+| [Windows x64](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Windows-x64-v0.7.0-preview.zip) | This preview is unsigned. If your organization permits it, extract the ZIP and open `RuleTrace.exe`. Choose **Read the app reply automatically**. Keep the supported Windows app in front until the reply finishes. If the app exposes its text, you can skip copying the reply. [Startup guide](portable/windows/START.txt) |
+| [Standalone HTML](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace.html) | Copy the entire reply block and return. RuleTrace reads clipboard text once and accepts only a matching, correctly formatted reply. |
 | Manual receipt | Choose **Manual receipt** and paste the reply including both markers. |
 
 Automatic receipt waits for **one reply for up to five minutes**. You can cancel. If reading is blocked, use only methods allowed by your organization. Markers help match a reply to a request. They cannot authenticate the sender or validate a decision.
 
 M365 Copilot searches your sources. Access depends on [licensing and the sources you provide](https://support.microsoft.com/en-au/microsoft-365-copilot/catch-up-on-work-quickly-using-microsoft-365-copilot-chat). RuleTrace does not sign in to your account or require Work IQ setup. The Windows preview has been tested against synthetic Windows controls. Use the [fictional workplace check](portable/company-check.en.txt) to verify your app and organization’s setup.
+
+## What if today's email changes yesterday's decision?
+
+Suppose an email changes the booking cancellation fee from **20% to 25%**. Keep the context between tasks without rewriting the whole story for each code review.
+
+1. **Save yesterday's decision.** Choose **Keep in a project**, enter “Bookings” and “Cancellation fee”, and review your summary. Save unresolved notification wording as a separate question.
+2. **Compare the new terms.** Choose the existing item when reviewing the new email. Check the highlighted change and dates. Confirming a revision preserves the earlier version in history and ends sharing for that item.
+3. **Investigate the impact.** In **Projects**, select decisions and questions, then choose **Review brief** to ask GitHub Copilot about affected files, differences and tests. Choose **Ask M365** to turn a remaining question into a new source lookup.
+
+| Workflow | Resume tomorrow | Handoff to GitHub Copilot |
+| --- | --- | --- |
+| Standalone HTML | Use **Save file** to export plain-text JSON and **Open file** to resume | Review and paste a brief without additional setup. |
+| Windows x64 | Open **Projects** and select a project. Storage is encrypted for the current Windows user. | Paste a brief, or open **Setup and usage** for project-scoped MCP if permitted. |
+
+For direct access, use an approved MCP configuration and choose **Share this version** for one or eight hours. Open the repository in GitHub Copilot and try this request.
+
+> Read the current RuleTrace decisions, questions and changes. Identify the affected code and propose boundary tests. Leave unresolved questions open. Do not change any files.
+
+Only approved current versions in that project are readable. Changes include the current version, summary and reviewed note. Previous text stays local. RuleTrace never edits client settings. [GitHub app configuration](https://docs.github.com/en/copilot/how-tos/github-copilot-app/customize-github-copilot-app) · [Fictional practice project](portable/project-check.en.txt)
 
 ## Ordered at A, collected at B. Which payment gets the refund?
 
@@ -133,7 +164,7 @@ The standard prompt omits the original messages and pasted SQL. It includes the 
 
 The policy calls for the payment at the store that took the order, **P1** at A. The sample query matches on the pickup store. It selects **P2** at B, the payment for another order. The count and total still match.
 
-Open [RuleTrace.html](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html) in a fresh tab to try this example without Copilot. Select **Try the fix** to match by ordering store. The lines uncross, and the results go from **6 of 7 cases differing to all 7 matching**. Choose **Show original** to compare again. The example never issues a refund.
+Open [RuleTrace.html](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace.html) in a fresh tab to try this example without Copilot. Select **Try the fix** to match by ordering store. The lines uncross, and the results go from **6 of 7 cases differing to all 7 matching**. Choose **Show original** to compare again. The example never issues a refund.
 
 Using the published v0.4.0 release? Choose **Paste SQL → Use suggestion → Run this SQL** to try the same fix.
 
@@ -207,6 +238,10 @@ The custom editor supports up to four tables with 12 columns each, 20 input rows
 
 ## What stays on your device
 
+Saved project entries remain after you clear a reply. Windows stores projects under `%LOCALAPPDATA%\RuleTrace\Projects`. HTML project files include **previous summaries and change notes**. Verify that the download completed in an approved location.
+
+Other clients with the same Windows user and server configuration can read currently shared items. Stopping access cannot recall earlier copies. Checks for contact details and embedded instructions can miss data or flag safe text. Check the sources, classification and destination yourself.
+
 Clearing or leaving **M365 replies** discards the reply. **A summary-based brief includes the selected text.** Remove private details and embedded instructions. External chats, clipboard history and downloaded files are outside RuleTrace’s control.
 
 Portable inputs and history live in the current tab. Export a JSON test to reuse it. Including SQL is optional. Custom test files include the schema, rules, synthetic rows and expected output. Keep real records out of them.
@@ -217,7 +252,7 @@ Standard review prompts omit the original source text and pasted SQL. SQL-derive
 
 ## Downloads and developer tools
 
-**M365 replies** is available in `v0.5.0-preview`. [Portable ZIP with guides](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Portable-v0.5.0-preview.zip) · [Release notes and files](https://github.com/awano27/RuleTrace/releases/tag/v0.5.0-preview) · [SHA-256 checksums](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/SHA256SUMS.txt). Select **EN** after opening the app. The stable v0.4.0 release predates **M365 replies**.
+`v0.7.0-preview` includes saved projects and handoff checks. [Portable ZIP with guides](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Portable-v0.7.0-preview.zip) · [Release notes and files](https://github.com/awano27/RuleTrace/releases/tag/v0.7.0-preview) · [SHA-256 checksums](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/SHA256SUMS.txt). Select **EN** after opening the app. The stable v0.4.0 release predates **M365 replies**.
 
 The published v0.4.0 release is available as [standalone HTML](https://github.com/awano27/RuleTrace/releases/download/v0.4.0/RuleTrace.html), a [portable ZIP with guides](https://github.com/awano27/RuleTrace/releases/download/v0.4.0/RuleTrace-Portable-v0.4.0.zip) or a [workplace check ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.4.0/RuleTrace-Company-Check-v0.4.0.zip).
 
@@ -239,6 +274,8 @@ python -B tests/browser.py
 python -B tests/portable.py --browser chromium
 python -B tests/extended.py --browser chromium
 python -B tests/receipt.py --browser chromium
+python -B tests/projects.py --browser chromium
+python -B tests/app_integration.py --browser chromium
 python -B tests/stdio.py
 ```
 

@@ -11,7 +11,7 @@ from zipfile import ZipFile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from build import ROOT, OUT, BUILD_VERSION, build
-from package import pack
+from package import pack, project_guides
 
 SDK_SHA256 = "a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b"
 SDK_FILES = {
@@ -28,19 +28,33 @@ def compile_host(destination, test):
     references = [framework / "WPF" / (name + ".dll") for name in
                   ("UIAutomationClient", "UIAutomationTypes", "WindowsBase")]
     references += [destination / name for name in SDK_FILES if name.startswith("Microsoft.")]
-    references += ["System.Windows.Forms.dll", "System.Drawing.dll", "System.Web.Extensions.dll"]
-    args = [framework / "csc.exe", "/nologo", "/utf8output", "/codepage:65001", "/platform:x64",
-            "/optimize+", "/warnaserror+", f"/resource:{OUT},RuleTrace.html",
+    references += ["System.Windows.Forms.dll", "System.Drawing.dll"]
+    common = [framework / "csc.exe", "/nologo", "/utf8output", "/codepage:65001", "/platform:x64",
+              "/optimize+", "/warnaserror+", "/reference:System.Security.dll",
+              "/reference:System.Web.Extensions.dll", f"/resource:{HERE.parent / 'privacy.json'},privacy.json"]
+    version = destination / "Build.cs"
+    version.write_text(f'namespace RuleTrace {{ internal static class Build {{ '
+                       f'internal const string Version = "{BUILD_VERSION}"; }} }}\n', "utf-8")
+    server = destination / "RuleTrace-MCP.exe"
+    server_sources = [HERE / "ProjectData.cs", HERE / "Mcp.cs", version]
+    subprocess.run(common + ["/target:exe", f"/out:{server}", *server_sources], check=True)
+    args = common + [f"/resource:{OUT},RuleTrace.html",
             *[f"/reference:{path}" for path in references]]
-    sources = [HERE / "Capture.cs", HERE / "Host.cs"]
+    sources = [HERE / "Capture.cs", HERE / "Host.cs", HERE / "ProjectData.cs", HERE / "ProjectWriter.cs"]
     if test:
         checks = destination / "WindowsChecks.exe"
         subprocess.run(args + ["/target:exe", "/main:RuleTrace.WindowsChecks", f"/out:{checks}",
                                *sources, ROOT / "tests/WindowsChecks.cs"], check=True)
         subprocess.run([checks], cwd=destination, check=True, timeout=90)
+        driver = destination / "ProjectDriver.exe"
+        subprocess.run(common + ["/target:exe", "/main:RuleTrace.ProjectDriver", f"/out:{driver}",
+                                 *server_sources, HERE / "ProjectWriter.cs", ROOT / "tests/ProjectDriver.cs"],
+                       check=True)
+        subprocess.run([sys.executable, "-B", ROOT / "tests/project_mcp.py", destination],
+                       check=True, timeout=120)
     exe = destination / "RuleTrace.exe"
     subprocess.run(args + ["/target:winexe", f"/out:{exe}", *sources], check=True)
-    return exe
+    return exe, server
 
 
 def package(sdk, destination, test):
@@ -52,9 +66,10 @@ def package(sdk, destination, test):
     with ZipFile(io.BytesIO(payload)) as archive:
         for name, path in SDK_FILES.items():
             (destination / name).write_bytes(archive.read(path))
-    exe = compile_host(destination, test)
+    exe, server = compile_host(destination, test)
     files = {name: (destination / name).read_bytes() for name in SDK_FILES}
-    files.update({exe.name: exe.read_bytes(), OUT.name: OUT.read_bytes(),
+    files.update(project_guides())
+    files.update({exe.name: exe.read_bytes(), server.name: server.read_bytes(), OUT.name: OUT.read_bytes(),
                   "LICENSE": (ROOT / "LICENSE").read_bytes(),
                   "00-START.txt": (HERE / "START.txt").read_bytes()})
     pack(destination / f"RuleTrace-Windows-x64-v{BUILD_VERSION}.zip", files)

@@ -1,0 +1,55 @@
+.acceptance{max-width:1130px;margin:auto}
+.acceptance [hidden]{display:none!important}
+.acceptance .hgroup,.acTally,.acConfig fieldset,.acConfig fieldset label{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.acceptance .hgroup{justify-content:space-between}
+.acConfig{margin-bottom:18px}
+.acMethods,.acGrid,.acRow{display:grid;align-items:start;gap:16px}
+.acMethods{grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr))}
+.acMethods label,.acConfig legend,.acSection small{font-size:12px;font-weight:600;color:#485977}
+.acceptance select{display:block;width:100%;max-width:100%;background-color:white;color:#243958;font-size:13px;min-height:37px;padding:7px 8px;border:1px solid #d4dcee;border-radius:8px}
+.acMethods select{margin-top:5px}
+.acConfig fieldset{border:0;border-top:1px solid var(--line);padding:9px 0 0;margin:16px 0 0;gap:8px 20px}
+.acConfig legend{padding-right:12px}
+.acConfig fieldset label{font-size:13px;font-weight:500;gap:6px}
+.acConfig input{margin:0}
+.acGrid{grid-template-columns:minmax(0,1fr) minmax(260px,29%);gap:20px}
+.acGrid>*,.acRow>*,.acMethods>*{min-width:0}
+.acceptance :is(label,h1,h2,p,.btn,.chip){overflow-wrap:anywhere}
+.acGrid .acSection{margin:0 0 18px}
+.acSection .bar{background:#fafbff;border-bottom:1px solid var(--line);padding:14px 18px;gap:8px}
+.acSection h2{font-size:15px}
+.acSection small{font-variant-numeric:tabular-nums}
+.acRow{padding:16px 18px;grid-template-columns:30px minmax(0,1fr) 145px;gap:12px}
+.acRow+.acRow{border-top:1px solid var(--line)}
+.acRow label{font-size:13px;line-height:1.7;font-weight:600}
+.acId{padding:4px;text-align:center;font:600 12px/1.35 Consolas,monospace;color:#4c6184;background:#edf1f9;border-radius:6px}
+.acRow[data-result=FAIL] .acId{color:#9c1d36;background:#fee6ec}
+.acRow[data-result=PASS] .acId{color:#076054;background:#d6f5ec}
+.acRow[data-result=BLOCKED] .acId{color:#905617;background:#fff0d7}
+.acceptance .acRow p,.acceptance .acConfig p,.acceptance .acGrid aside p{margin:5px 0 0;line-height:1.7;font-size:12px;color:#51637e}
+.acControls select+select{margin-top:6px}
+.acGrid aside{position:sticky;top:18px;gap:10px}
+#acStages>div{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:12px;color:#344461}
+#acStages>div+div{margin-top:5px}
+.acGrid aside .option{font-size:13px;line-height:1.65;margin:0}
+.acGrid aside :is(.btn,.quiet),.acceptance .hgroup .btn{height:auto;min-height:38px;white-space:normal;padding-block:7px;max-width:100%}
+.acTally{gap:6px}
+.acTally strong{display:block;width:100%;font-size:20px;letter-spacing:-.02em}
+.acTally .chip{height:auto;min-height:23px;white-space:normal}
+.acGrid progress{width:100%;height:7px;border:0;accent-color:#0b8b74;border-radius:8px;overflow:hidden;background:#e7ecf7;margin-top:10px}
+.acGrid progress::-webkit-progress-bar{background:#e7ecf7}
+.acGrid progress::-webkit-progress-value{background:#0b8b74;border-radius:8px}
+.acGrid #acOutcome{font-weight:600;color:#344fae}
+@media(max-height:830px){.acGrid aside{position:static}}
+@media(max-width:1020px){
+  .acRow{grid-template-columns:30px minmax(0,1fr);padding-inline:14px}
+  .acControls{grid-column:2;display:flex;gap:6px;flex-wrap:wrap}
+  .acControls select{min-width:min(134px,100%);flex:1 1 134px}
+  .acControls select+select{margin:0}
+}
+@media(max-width:795px){
+  .acGrid{grid-template-columns:minmax(0,1fr);gap:0}
+  .acGrid aside{position:static}
+  .acceptance .acConfig{padding-inline:14px}
+  .acceptance .hgroup .meta{white-space:normal;flex-wrap:wrap;line-height:1.65}
+}

@@ -8,8 +8,16 @@ Before starting
 Use an approved method to obtain and extract the files. Keep real meetings, customer
 data and work files out of the exercise. If a step is restricted, leave it unchecked.
 
-Optional app reply check for v0.5.0-preview
-This exercise is independent of steps 1–4. It is excluded from the JSON report.
+Use 05-project-check.en.txt to verify projects, reopening and direct access.
+The same steps are in Workplace check → Open instructions.
+
+Choose Workplace check → Record handoff checks to record the applicable
+checks from 06-acceptance.en.md. Only open 07-practice in GitHub Copilot.
+The parent folder contains the answer key. Verify permission before sharing.
+Save route report exports methods and outcomes without certifying a connection.
+
+Optional app reply check for v0.7.0-preview
+This exercise is independent of steps 1–4. It is excluded from the SQL report.
 1  Open RuleTrace.html. Choose EN, M365 replies, Run rehearsal. Clear, select
    the receipt method, then Copy practice request and wait. No topic is needed.
 2  In a new M365 Copilot work chat, paste the prompt. Verify that it uses only
@@ -26,7 +34,7 @@ This exercise is independent of steps 1–4. It is excluded from the JSON report
 5  Start another practice request, cancel receipt and switch away and back.
    No answer should appear automatically. Clear when done. Waiting expires
    after five minutes. Earlier replies cannot be reused for a new request.
-   Record PASS, FAIL or NOT_RUN separately for HTML, Windows and manual paste.
+   Record PASS, FAIL, BLOCKED or NOT_RUN for HTML, Windows and manual paste.
    Keep identifiers, markers and replies out of the record.
 
 1  Rehearse locally
@@ -56,7 +64,7 @@ Do not check the workplace confirmation box for a rehearsal.
 
 4  Record the outcome
 Check the box only if you used both apps at work and confirmed the replies.
-Save report downloads ruletrace-company-check.json. Review it before sharing.
+Save SQL report downloads ruletrace-company-check.json. Review before sharing.
 Replies, SQL, user names and device names are excluded.
 PASS means the example matched. FAIL requires review. NOT_RUN means unchecked.
 company_use_self_reported records your statement.

@@ -30,7 +30,14 @@ def review_example(page, *, portable):
     toggle = page.locator('[data-act="switch-example"]')
     verify(False)
     click("help")
-    expect(page.locator(".goals button")).to_have_count(5)
+    destinations = ["board", "sql", "lab", "tests", "copilot"]
+    if portable:
+        destinations = ["inbox", "projects", *destinations]
+    buttons = page.locator(".goals button")
+    expect(buttons).to_have_count(len(destinations))
+    assert buttons.evaluate_all("links => links.map(el => el.dataset.act)") == [
+        "guide:" + destination for destination in destinations
+    ]
     click("guide:lab")
     expect(page.locator("#lab-limit")).to_have_value("5000")
     click("help")

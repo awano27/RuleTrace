@@ -43,6 +43,7 @@ function refreshLabels(){
  sources={workiq:'Work IQ',graph:T('Teams 会議'),manual:typeof portableEngine==='undefined'?T('会議メモ'):L('取り込みメモ','Imported notes'),sample:T('サンプル')}
  pages={board:['board',T('検証ボード')],lab:['branch',T('カスタムルール')],tests:['tests',T('テスト一覧')],history:['clock',T('実行履歴')],sql:['code',T('SQL エディター')],copilot:['plug',T('Copilot 連携')],kit:['check',T('社内確認キット')]}
  pages.inbox=['inbox',L('M365 自動取得','M365 replies')]
+ pages.projects=['folder',L('プロジェクト','Projects')]
  stateNames={same:T('差なし'),unknown:T('未検証'),review:T('要確認')}
  probeNames={base:T('基本例'),number:T('同じ店舗で異なる注文番号'),amount:T('異なる決済金額'),alternate:T('別の店舗・番号と決済順'),time:T('期限から離れた時刻'),
  small:T('少額の決済（900円）'),lower:T('999円と1,000円'),upper:T('1,001円と100万円'),boundary:T('SQLの境界例')}
@@ -97,7 +98,7 @@ function error(err){
 function nav(){
  const links=keys=>keys.map(k=>`<button data-act="nav:${k}" class="${view===k?'active':''}" ${view===k?'aria-current="page"':''}>${I(pages[k][0])}${pages[k][1]}${k==='tests'&&saved.length?`<small>${saved.length}</small>`:''}</button>`).join('')
  $('#rail').innerHTML=`<div class="brand"><img src="/mark.svg" alt="">RuleTrace</div>
- <div class="section">${T("ワークスペース")}</div><nav class="nav">${links(offline?['board','inbox','lab','tests','history']:['board','lab','tests','history'])}</nav>
+ <div class="section">${T("ワークスペース")}</div><nav class="nav">${links(offline?['board','inbox','projects','lab','tests','history']:['board','lab','tests','history'])}</nav>
  <div class="section">${T("開発ツール")}</div><nav class="nav">${links(offline?['sql','copilot','kit']:['sql','copilot'])}</nav>
  <div class="lower">${button('help',T('使い方'),'help','')}<div class="device">${box('pc')}<div><b>${T("ローカル環境")}</b><small>RuleTrace v${cfg.version}</small></div></div></div>`
  $('#top').innerHTML=`<div class="crumb"><button class="menu square" data-act="menu" aria-label="${T("メニュー")}">${I('menu')}</button><span class="proj inline">${I(offline?'pc':'folder')}${offline?T('インストール不要版'):cfg.targets.orders===samplePath?T('サンプルプロジェクト'):T('ローカルプロジェクト')}</span><span class="chev">${I('arrow')}</span><strong>${pages[view][1]}</strong></div>
@@ -195,6 +196,7 @@ function render(){
  if(view==='copilot')copilot()
  if(view==='kit'&&offline)companyKit.show()
  if(view==='inbox'&&offline)inbox.show()
+ if(view==='projects'&&offline)projects.show()
 }
 function table(headers,rows){
  return `<div class="tablewrap"><table><thead><tr>${headers.map(v=>`<th>${esc(v)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
@@ -485,8 +487,8 @@ function inputs(){
  <br><h3>${T("決済データ")}</h3>${grid(['ID',T('決済店'),T('参照番号'),T('金額')],res.fixture.payments)}`:grid([T('予約ID'),T('予約までの分数')],res.fixture.bookings),
  button('close',T('閉じる')))
 }
-function download(name,text){
- const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+function download(name,content,type='text/plain;charset=utf-8'){
+ const url=URL.createObjectURL(new Blob([content],{type}))
  const a=document.createElement('a');a.href=url;a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
@@ -609,6 +611,9 @@ function help(){
    L('会議の条件を確認し、提案された SQL を試す手順を見ます。','See how to check a decision and test the proposed query.'):
    L('GitHub Copilot 用の設定例と検証手順を確認します。','See setup and review instructions for GitHub Copilot.')]
  ]
+ if(offline)goals.unshift(
+   ['inbox',L('M365 Copilot から受け取る','Receive a reply from M365'),L('会議、チャット、メール、文書の要点を確認します。','Review findings from meetings, chat, mail and documents.')],
+   ['projects',L('前回の仕様を引き継ぐ','Reopen a project'),L('変更を比べ、GitHub Copilot に渡す版を選びます。','Compare changes and choose the version to share with GitHub Copilot.')])
  const links=goals.map(([key,label,note])=>`<button class="item" data-act="guide:${key}"><span class="inline">${box(pages[key][0])}<span>${label}<small>${note}</small></span></span>${I('arrow')}</button>`).join('')
  const project=offline?'':`<details><summary>${T("プロジェクトの切り替え")}</summary><p>${T("自分のSQLで使う場合はサーバー起動時に指定します。")}</p><pre>python -m ruletrace serve --sql path/to/query.sql</pre><p>${T("条件をブラウザーに保存できます。共有する場合はJSONの下書きを端末で仮承認し、レビューします。")}</p></details>`
  modal(T('RuleTrace の使い方'),`<div class="goals">${links}</div>${project}`)
@@ -621,13 +626,14 @@ async function action(act){
  if(cmd==='guide'){close();return action('nav:'+n)}
  if(cmd==='lab')return lab.act(n,arg)
  if(cmd==='inbox'&&offline&&view==='inbox')return inbox.act(n,arg)
+ if(cmd==='projects'&&offline&&view==='projects')return projects.act(n,arg)
  if(cmd==='open-inbox'&&offline){
   if($('#notes')?.value.trim())throw Error(L('入力中のメモがあります。必要な内容を残してから入力欄を空にしてください。','Keep any notes you need and clear the field before switching.'))
   close();return action('nav:inbox')
  }
  if(cmd==='kit'&&offline)return companyKit.act(n,arg)
  if(offline&&portableUI.actions[cmd])return portableUI.actions[cmd](n)
- if(cmd==='close')return close()
+ if(cmd==='close')return D.dataset.committing?undefined:close()
  if(cmd==='probes')return modal(T('追加検証の結果'),`<p>${T("選んだ条件を使い、別の架空データで同じSQLを試しました。")}</p>${probeDetails(res)}`,button('close',T('閉じる')))
  if(cmd==='menu')return document.body.classList.toggle('open')
  if(cmd==='nav'){
@@ -697,7 +703,7 @@ async function action(act){
   view='board';render();window.scrollTo(0,0);return
  }
  if(cmd.startsWith('copy-')){
-  await navigator.clipboard.writeText(cmd==='copy-config'?$('#config').textContent:cmd==='copy-sql'?res.suggested:$('#comparisonPrompt').textContent)
+  if(!await writeClipboard(cmd==='copy-config'?$('#config').textContent:cmd==='copy-sql'?res.suggested:$('#comparisonPrompt').textContent))return
   toast(T('コピーしました'));return
  }
 }
@@ -708,7 +714,7 @@ document.addEventListener('click',async e=>{
  el.disabled=true
  try{await action(act)}catch(ex){error(ex)}finally{el.disabled=false}
 })
-D.addEventListener('cancel',e=>{e.preventDefault();close()})
+D.addEventListener('cancel',e=>{e.preventDefault();if(!D.dataset.committing)close()})
 async function boot(){
  document.documentElement.lang=lang
  cfg=await api('config')

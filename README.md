@@ -8,9 +8,11 @@
 
 RuleTrace は **Microsoft 365 Copilot アプリの回答を資料別に整理**します。決定候補を選ぶと、関連するコードとテストを調べ、仕様との差や修正案を示すよう GitHub Copilot に頼めます。画面や API の変更にも使えます。
 
-**[単体 HTML をダウンロード](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html)** · [Windows x64 版 ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Windows-x64-v0.5.0-preview.zip) · [社内確認キット](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Company-Check-v0.5.0-preview.zip)
+**[単体 HTML をダウンロード](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace.html)** · [Windows x64 版 ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Windows-x64-v0.7.0-preview.zip) · [社内確認キット](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Company-Check-v0.7.0-preview.zip)
 
-まずは `RuleTrace.html` を Edge か Chrome で開き、**「M365 自動取得」→「予行を実行」** を選んでください。アカウントや実際の会議は不要です。上のリンクは [v0.5.0-preview](https://github.com/awano27/RuleTrace/releases/tag/v0.5.0-preview) の配布ファイルです。
+まずは `RuleTrace.html` を Edge か Chrome で開き、**「M365 自動取得」→「予行を実行」** を選んでください。アカウントや実際の会議は不要です。上のリンクは [v0.7.0-preview](https://github.com/awano27/RuleTrace/releases/tag/v0.7.0-preview) の配布ファイルです。
+
+> **v0.7.0-preview** では、会議と後日のメールで変わった条件を[新旧の版で比較](docs/project-diff.png)できます。単体 HTML で始められます。GitHub Copilot から許可した版を直接読むには、Windows 版と組織で許可された MCP 設定を使います。[社内での確認手順](docs/copilot-app-acceptance.md)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/m365-mobile.png">
@@ -21,18 +23,51 @@ RuleTrace は **Microsoft 365 Copilot アプリの回答を資料別に整理**�
 
 1. **調べたいことを決める。** 「M365 自動取得」で、たとえば「店舗受取の返金ルール」と入力します。期間は7・30・90日から選び、会議、チャット、メール、文書のうち必要なものを指定します。
 2. **M365 Copilot に依頼する。** 「依頼文をコピーして受信待ち」を押し、職場アカウントのアプリに貼り付けます。対象と共有範囲を確認し、自分で送信します。
-3. **回答と出典を確認する。** 下の方法で回答を取り込み、元の資料と照らし合わせます。未決、撤回、参照不可、回答なし、検出した競合は依頼文に選べません。
-4. **GitHub Copilot に渡す。** 共有できる要点にチェックを入れて「依頼文を確認」を押します。本文を編集し、共有できることを確認してコピーします。GitHub Copilot Desktop App で対象プロジェクトを開き、自分で貼り付けて送ります。
+3. **回答と出典を確認する。** 下の方法で回答を取り込み、元の資料と照らし合わせます。同じ文章で上限が10件と20件に分かれる場合などは競合を表示します。未決、撤回、参照不可、回答なし、検出した競合は決定として渡せません。
+4. **GitHub Copilot に渡す。** 一度だけ渡すなら候補を選び「依頼文を確認」を押します。保存した要点は「プロジェクト」から確認済みの版を選びます。共有の許可、アカウント、作業先と貼り付けた内容を確認し、自分で送ります。
 
 | 使うもの | M365 Copilot の回答を受け取る方法 |
 | --- | --- |
-| [Windows x64 版](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Windows-x64-v0.5.0-preview.zip) | 署名なしのプレビューです。組織で許可されている場合は ZIP を展開し、`RuleTrace.exe` を開きます。「アプリの回答を自動取得」を選び、回答が終わるまで対応アプリを手前に置きます。表示内容を読み取れる環境では、回答のコピーは不要です。[起動手順](portable/windows/START.txt) |
-| [単体 HTML](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html) | 回答のコードブロック全体をコピーして戻ると、クリップボードの文字を1回読みます。今回の目印と書式が合う回答だけを取り込みます。 |
+| [Windows x64 版](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Windows-x64-v0.7.0-preview.zip) | 署名なしのプレビューです。組織で許可されている場合は ZIP を展開し、`RuleTrace.exe` を開きます。「アプリの回答を自動取得」を選び、回答が終わるまで対応アプリを手前に置きます。表示内容を読み取れる環境では、回答のコピーは不要です。[起動手順](portable/windows/START.txt) |
+| [単体 HTML](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace.html) | 回答のコードブロック全体をコピーして戻ると、クリップボードの文字を1回読みます。今回の目印と書式が合う回答だけを取り込みます。 |
 | 自動取得しない | 「回答の受け取り方」で選べます。回答を開始と終了の目印ごと手動で貼り付けます。 |
 
 受信待ちは**最大5分・1回答**です。途中で「受信を中止」できます。権限や画面の違いで読み取れない場合は、組織で許可された方法を使ってください。目印は取り違えを減らすためのものです。回答元や内容の正しさは保証しません。
 
 資料を探すのは M365 Copilot です。参照できる範囲は[ライセンスや指定した資料](https://support.microsoft.com/en-au/microsoft-365-copilot/catch-up-on-work-quickly-using-microsoft-365-copilot-chat)にも左右されます。RuleTrace は Microsoft 365 のアカウントに接続せず、Work IQ の設定も不要です。Windows 版は架空の画面で検証したプレビューです。実際のアプリと社内環境での動作は[架空例で確認](portable/company-check.ja.txt)できます。
+
+## 昨日決めた仕様が、今日のメールで変わったら
+
+たとえばキャンセル料が会議での **20%** から、後日のメールで **25%** に変わりました。GitHub Copilot に調査を頼むたびに経緯を書き直す手間を省けます。
+
+1. **昨日の決定を残す。** 回答の「プロジェクトに残す」で案件「予約サービス」、見出し「キャンセル料」を指定し、要約を確認します。「保存先を変更」で回答を消さずに別の案件を選べます。通知文が未決なら「要確認」として別に残せます。
+2. **今日の変更を比べる。** 新しいメールの回答で「プロジェクトに残す」を選び、既存の「キャンセル料」を指定します。変更箇所と日付を見て確定すると、旧版は履歴に残り、共有は停止します。
+3. **開発に使う。** 「プロジェクト」から決定と質問を選んで「依頼文を確認」。GitHub Copilot に関連ファイル・差異・テスト案を調べてもらえます。疑問が残ったら「再確認」で M365 Copilot に尋ねる質問を作れます。
+
+[変更前後を比べる画面](docs/project-diff.png) · [決定と未決の質問を選んだ画面](docs/project-board.png)
+
+| 使い方 | 翌日の再開 | GitHub Copilot への引き渡し |
+| --- | --- | --- |
+| 単体 HTML | 「ファイルに保存」で平文 JSON を保存し、次回「ファイルを開く」 | 確認した依頼文を貼り付けます。追加設定不要です。 |
+| Windows x64 | 「プロジェクト」で案件を選択。現在の Windows ユーザー用に暗号化して保存 | 依頼文のほか、組織で許可されていれば「設定例と使い方」から案件専用の読み取り設定を確認できます。 |
+
+**直接連携の例**　Windows 版で許可された MCP 設定を用意し、「この版を共有」で1時間か8時間を選びます。GitHub Copilot アプリで該当リポジトリを開き、次のように依頼します。
+
+> RuleTrace の決定・要確認・変更点を読み直してください。影響するコードと境界値のテスト案を示し、未決事項は質問にしてください。ファイルは変更しないでください。
+
+「共有内容と依頼文を確認」で、端末側の共有範囲を確認し、読み取りを頼む文だけをコピーできます。新しい会話で実際のツールの戻り値と照合してください。変更点には現行の要約・版と確認した変更メモが入ります。旧版の本文は自動では入りません。設定は自動変更しません。[GitHub のアプリ設定](https://docs.github.com/en/copilot/how-tos/github-copilot-app/customize-github-copilot-app) · [架空案件で確認する](portable/project-check.ja.txt) · [連携要件](docs/copilot-app-integration.md)
+
+**旧 Windows 版からの更新時**は、旧版でいったん共有を停止します。許可された設定先で新しい `RuleTrace-MCP.exe` の場所を確認し、GitHub Copilot アプリを開き直してから必要な版だけを再度許可してください。旧サーバーには新しい判定が反映されません。
+
+## 会社で使える範囲を確認する
+
+1. 「社内確認キット」→「連携結果を記録」で受け取り方と渡し方を選びます。[27項目の確認票](docs/copilot-app-acceptance.md)から、その経路の項目が表示されます。
+2. 「確認手順を開く」→「練習用コードを保存（ZIP）」を選びます。展開した **`07-practice` だけ**を GitHub Copilot で開きます。配布 ZIP にも同じフォルダーがあります。正解の入った確認票や実際の会議・業務コードは渡しません。
+3. 実際に確認した結果を記入し「この経路の結果を保存」で JSON を保存します。資料の参照、取り込み、引き渡し、開発・再調査の結果を区別できます。案件名や本文は入りません。
+
+[連携チェックの記入例を見る](docs/acceptance.png)　架空の例では、会議の議事録は確認でき、Windows での画面取得は社内規定で制限されています。
+
+M365 で閲覧できる内容も、GitHub Copilot に提供するには組織の許可が必要です。提供が禁止されていれば、手作業での転記も行いません。
 
 ## A店で注文、B店で受け取り。返金先はどっち？
 
@@ -132,7 +167,7 @@ RuleTrace は **Microsoft 365 Copilot アプリの回答を資料別に整理**�
 
 注文した店の決済に返金する決まりなら、O1 の返金先は A店の **P1** です。見本の SQL は受取店舗で照合するため、別の注文の **P2** を選びます。件数も金額も変わりません。
 
-[単体 HTML](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html) を新しく開くと、Copilot なしでもこの例を試せます。初期画面の **「修正案を試す」** で照合する列を注文店舗に変えると、交差した線がほどけて **7例中6例で差異 → 全7例で一致** に変わります。「修正前に戻す」で何度でも比べられます。実際の返金は行いません。
+[単体 HTML](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace.html) を新しく開くと、Copilot なしでもこの例を試せます。初期画面の **「修正案を試す」** で照合する列を注文店舗に変えると、交差した線がほどけて **7例中6例で差異 → 全7例で一致** に変わります。「修正前に戻す」で何度でも比べられます。実際の返金は行いません。
 
 公開版 v0.4.0 をお使いの場合は「SQL を貼り付け」→「エディターに反映」→「このSQLで再検証」で同じ修正を試せます。
 
@@ -204,6 +239,8 @@ WHERE p.amount <> 1739;
 
 ## 保存・共有と検証の範囲
 
+- プロジェクトに保存した要点は、回答をクリアしても残ります。Windows 版の保存先は `%LOCALAPPDATA%\RuleTrace\Projects` です。単体 HTML の案件ファイルには**旧版を含む要約・変更メモ**が入ります。ダウンロード先を確認し、許可された場所で管理してください。
+- Windows 版の直接連携は同じ Windows ユーザーで対象の設定を利用するクライアントから読めます。「共有を停止」しても過去の会話やコピーは回収できません。メールアドレスや指示文などの検査には見落としや誤検知があります。資料の正しさ、機密区分、共有先はご自身で確認してください。
 - 「M365 自動取得」の回答は、クリアするか別の画面に移ると破棄します。**要点から作る依頼文には選んだ本文が入ります。** 個人名、社内情報、意図しない指示を削除してください。外部アプリの会話、クリップボード履歴、保存したファイルは消えません。
 - 単体版の入力と履歴はタブを閉じると消えます。必要なものだけ JSON に保存してください。「決定事項・会議要約」に貼った原文は保存しません。SQL は同梱を選んだ場合に含まれます。カスタムルールのファイルには表名、列名、条件、入力例、期待値が含まれます。
 - 標準の Copilot 依頼文には選択した条件と架空例を含めます。SQL から得た境界値は選択した場合に追加します。カスタムルールの表名や入力例の共有も選択制です。会社の規定に従い、コピー前に必ず内容を確認してください。
@@ -211,11 +248,20 @@ WHERE p.amount <> 1739;
 
 ## ダウンロードと開発者向け情報
 
-「M365 自動取得」は `v0.5.0-preview` で使えます。[手順書付き ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace-Portable-v0.5.0-preview.zip) · [配布ファイルと変更点](https://github.com/awano27/RuleTrace/releases/tag/v0.5.0-preview) · [SHA-256 一覧](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/SHA256SUMS.txt)。右上の **EN** で英語に切り替えられます。安定版 v0.4.0 には自動取得は含まれません。
+`v0.7.0-preview` には案件の保存と連携チェックが含まれます。[手順書付き ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/RuleTrace-Portable-v0.7.0-preview.zip) · [配布ファイルと変更点](https://github.com/awano27/RuleTrace/releases/tag/v0.7.0-preview) · [SHA-256 一覧](https://github.com/awano27/RuleTrace/releases/download/v0.7.0-preview/SHA256SUMS.txt)。右上の **EN** で英語に切り替えられます。安定版 v0.4.0 には自動取得は含まれません。
 
 公開版 v0.4.0 は [単体 HTML](https://github.com/awano27/RuleTrace/releases/download/v0.4.0/RuleTrace.html) · [手順書付き ZIP](https://github.com/awano27/RuleTrace/releases/download/v0.4.0/RuleTrace-Portable-v0.4.0.zip) · [社内確認キット](https://github.com/awano27/RuleTrace/releases/download/v0.4.0/RuleTrace-Company-Check-v0.4.0.zip) から選べます。
 
 [Python 版の使い方](docs/python.md) · [単体版のビルド・検証](portable/README.md) · [自動テスト](.github/workflows/test.yml) · [リリース履歴](https://github.com/awano27/RuleTrace/releases) · [MIT ライセンス](LICENSE)
+
+両アプリの受け渡しに関するローカル試験は、[開発環境の準備](portable/README.md)後に以下を実行します。ブラウザーのクリップボードとアプリの回答に架空データを使います。
+
+```sh
+python -B portable/build.py
+python -B tests/receipt.py --browser chromium
+python -B tests/projects.py --browser chromium
+python -B tests/app_integration.py --browser chromium
+```
 
 Python 3.11 以上で、ブラウザーから保存したカスタムルールや同梱例を再実行できます。
 

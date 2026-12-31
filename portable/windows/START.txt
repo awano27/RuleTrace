@@ -1,4 +1,4 @@
-RuleTrace | M365 Copilot アプリからの回答取得（Windows x64 プレビュー）
+RuleTrace | M365 Copilot アプリから GitHub Copilot へ（Windows x64 プレビュー）
 
 1. 組織で許可されている場合に限り、ZIP を全部展開し、同じフォルダーにある
    RuleTrace.exe を開きます。署名なしのプレビューです。管理者権限は不要です。
@@ -13,6 +13,16 @@ RuleTrace | M365 Copilot アプリからの回答取得（Windows x64 プレビ�
    共有できる要点だけを選択して「依頼文を確認」へ進みます。
    依頼文には選択した要点が入ります。機密情報や不要な指示を削除してください。
    コピー後、GitHub Copilot に送るかはご自身で判断します。
+6. 次回も使う内容は「プロジェクトに残す」を選び、資料と要約を確認します。
+   「プロジェクト」で案件を開き、変更があれば「更新」で前後を比較します。
+   保存先は %LOCALAPPDATA%\RuleTrace\Projects です。同じ Windows ユーザー用に暗号化します。
+7. 直接読み取りは任意です。組織で許可されていれば「設定例と使い方」を開き、
+   案件ごとに同梱の RuleTrace-MCP.exe を使う設定を確認します。設定変更は自動で行いません。
+   「この版を共有」で許可するまで本文は渡りません。同じ Windows ユーザーでその設定を使う
+   クライアントも読めます。「共有を停止」しても、渡したコピーは回収できません。
+   共有状態が未確認なら再読込し、解消しない場合は「この案件の共有を全て停止」を実行します。
+   05-project-check.ja.txt と 06-acceptance.ja.md を参照し、「社内確認キット」→
+   「連携結果を記録」で結果を残せます。GitHub Copilot で開くのは 07-practice だけです。
 
 受信は開始後最大5分、1回限りです。Windows UI Automation を使い、最前面の対応アプリで
 今回の開始・終了の目印を探します。アカウントや回答元の真正性は確認できません。
@@ -20,7 +30,8 @@ RuleTrace | M365 Copilot アプリからの回答取得（Windows x64 プレビ�
 WebView2 Runtime と .NET Framework 4.8 が使える Windows x64 が必要です。
 表示方法やポリシーにより取得できない場合は、社内で許可された範囲で「受信を中止」し、
 目印を含む回答を手動で貼り付けてください。アプリ版の実環境での動作は未確認です。
-「クリア」で回答を破棄できます。外部アプリ、クリップボード履歴やダウンロードは残ります。
+「クリア」は回答を破棄します。保存済みの案件、共有許可、外部アプリの会話、
+クリップボード履歴やダウンロードは残ります。案件の読み取りを止めるには共有を停止してください。
 
 RuleTrace | Windows x64 preview for Microsoft 365 Copilot
 
@@ -34,6 +45,17 @@ check the fictional 48-hour / 25% decision and the three other source statuses.
 For real work choose a topic, period and sources. Check originals and review
 the selected text for sensitive details and embedded instructions before copying
 a brief. Only you decide what to share with GitHub Copilot.
+
+Choose Keep in a project to reuse a reviewed summary. Projects are encrypted
+for the current Windows user in %LOCALAPPDATA%\RuleTrace\Projects. Clearing
+a reply does not remove saved entries or revoke sharing. For optional direct
+access, open Setup and usage in the project and check local MCP permissions.
+RuleTrace-MCP.exe runs on demand. Configuration is never changed automatically.
+Only explicitly allowed versions are returned. Other clients with the same
+Windows account and configuration can read them. Revoking access cannot
+recall earlier copies. If sharing is unverified, refresh and use Stop all sharing
+if needed. Follow 05-project-check.en.txt and 06-acceptance.en.md. Choose Record
+handoff checks in Workplace check. Open only 07-practice in GitHub Copilot.
 
 Windows UI Automation looks for this request's markers in the supported foreground
 app for up to five minutes, once per request. No account or origin verification,

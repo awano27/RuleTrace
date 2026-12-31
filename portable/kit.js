@@ -1,6 +1,6 @@
 // A local rehearsal and two manually attested checks. Never contact a Copilot.
 const companyKit=(()=>{
-  let observed=[]
+  let observed=[],checkingHandoff=false
   let turn=0,summary='',reply='',local='NOT_RUN',meeting='NOT_RUN',sql='NOT_RUN',confirmed=false
   const policy={kind:'cancel',rule:'inclusive',mode:'any',source:'manual',hours:48,fee:25}
   const data=()=>cfg.kit[lang]
@@ -25,9 +25,14 @@ const companyKit=(()=>{
         </div></section>`
   }
   function show(){
+    if(checkingHandoff)return handoffChecks.show()
     M.innerHTML=`<div class="lab kit"><div class="hgroup"><div><h1>${L('社内確認キット','Workplace check')}</h1>
        <p class="meta">${L('架空の予約だけで、2つの Copilot との受け渡しを試します。','Practice the handoff between both Copilots using a fictional booking.')}</p></div>
-       ${button('kit:report',L('確認結果を保存','Save report'),'save')}</div>
+       ${button('kit:report',L('SQL の確認結果を保存','Save SQL report'),'save')}</div>
+       <section class="panel body"><div class="spread prKit"><div><h2>${L('プロジェクトを引き継ぐ','Check project handoff')}</h2>
+       <p>${L('受信からコード調査までを経路別に確認します。練習用のコードは「確認手順を開く」から保存できます。','Check each route from intake to code review. Open the instructions to save a practice workspace.')}</p></div>
+       ${button('kit:projects',L('確認手順を開く','Open instructions'),'list','btn mini')}
+       ${button('kit:handoff',L('連携結果を記録','Record handoff checks'),'check','btn primary')}</div></section>
        <section class="panel"><div class="bar"><h2><em>1</em>${L('端末だけで予行する','Rehearse on this device')}</h2>
        ${status(local)}</div><div class="body"><div class="spread"><p>${L('予約48時間前まで無料、以降25%。誤った SQL と修正版を、見本の回答で確認します。実サービスには接続しません。','Free until 48 hours before booking, then 25%. Run the sample replies with a faulty and corrected query locally. No service connection.')}</p>
        ${button('kit:demo',L('予行を実行','Run rehearsal'),'play','btn primary')}</div>
@@ -116,6 +121,19 @@ const companyKit=(()=>{
     if(view==='kit')show()
   }
   async function act(op,key){
+    if(op==='handoff'||op==='back'){
+      checkingHandoff=op==='handoff'
+      show();window.scrollTo(0,0);return
+    }
+    if(op==='exportchecks')return handoffChecks.save()
+    if(op==='clearchecks')return handoffChecks.clear()
+    if(op==='practice')return download('RuleTrace-07-practice.zip',
+      Uint8Array.from(atob(cfg.practiceZip),c=>c.charCodeAt(0)),'application/zip')
+    if(op==='projects')return modal(checkingHandoff?L('両アプリの確認手順','App acceptance instructions'):L('案件の引き継ぎ確認','Project handoff check'),
+      `<div class="prForm">
+        ${projectReview.hint(L('練習用 ZIP には架空の処理とテストだけが入っています。展開した「07-practice」だけを GitHub Copilot で開き、この確認手順や正解は渡さないでください。','The practice ZIP contains only fictional code and tests. Open only the extracted 07-practice folder in GitHub Copilot. Keep instructions and answers separate.'))}
+        ${button('kit:practice',L('練習用コードを保存（ZIP）','Save practice code (ZIP)'),'save','btn mini')}
+        <pre class="prPayload" id="prGuide">${esc(checkingHandoff?cfg.acceptanceGuide[lang]:cfg.projectCheck[lang])}</pre></div>`)
     if(op==='demo')return check(op)
     if(op==='check')return check(key)
     if(op==='copy')return copyField($('#kit-'+key+'-prompt'))

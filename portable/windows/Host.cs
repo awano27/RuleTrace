@@ -1,6 +1,7 @@
 // The only page allowed to drive the reader is the embedded RuleTrace build.
 // There is deliberately no command to select another app, execute code or
-// provide free-form search terms. The bridge takes a short request ID only.
+// provide free-form search terms. The reader takes a short request ID only.
+// Local project operations have a separate, bounded request envelope.
 using System;
 using System.Drawing;
 using System.IO;
@@ -21,14 +22,16 @@ namespace RuleTrace
         internal const string Page = "https://ruletrace.invalid/";
         private static readonly Regex Command = new Regex(@"\A(receive|cancel):([A-F0-9]{12})\z");
         private readonly Func<string, CancellationToken, Task<string>> receive;
+        private readonly ProjectWriter projects;
         private readonly WebView2 browser;
         private CancellationTokenSource pending;
         private string request;
         internal CoreWebView2 Web { get { return browser.CoreWebView2; } }
 
-        internal Host(Func<string, CancellationToken, Task<string>> receive, string profile)
+        internal Host(Func<string, CancellationToken, Task<string>> receive, string profile, string projectRoot = null)
         {
             this.receive = receive;
+            projects = new ProjectWriter(projectRoot ?? ProjectData.UserDirectory);
             Text = "RuleTrace — M365 Copilot";
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(500, 440);
@@ -91,7 +94,22 @@ namespace RuleTrace
             string message;
             try { message = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
-            if (message == null || message.Length > 20) return;
+            if (message == null || message.Length > 8192) return;
+            if (message.StartsWith("project:", StringComparison.Ordinal))
+            {
+                if (message.Length < 23 || message[20] != ':') return;
+                string token = message.Substring(8, 12);
+                if (!Regex.IsMatch(token, @"\A[A-F0-9]{12}\z")) return;
+                try
+                {
+                    string result = await Task.Run(() => projects.Reply(token, message.Substring(21)));
+                    if (!IsDisposed && Web.Source == Page) Web.PostWebMessageAsJson(result);
+                }
+                catch (InvalidOperationException) { }
+                catch (System.Runtime.InteropServices.COMException) { }
+                return;
+            }
+            if (message.Length > 20) return;
             Match match = Command.Match(message);
             if (!match.Success) return;
             string id = match.Groups[2].Value;

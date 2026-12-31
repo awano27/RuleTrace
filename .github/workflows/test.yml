@@ -34,3 +34,5 @@ jobs:
           python -B tests/portable.py --browser chromium
           python -B tests/extended.py --browser chromium
           python -B tests/receipt.py --browser chromium
+          python -B tests/projects.py --browser chromium
+          python -B tests/app_integration.py --browser chromium

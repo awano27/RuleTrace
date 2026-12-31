@@ -1,0 +1,72 @@
+RuleTrace v0.7.0-preview — check the M365 and GitHub Copilot handoff
+
+Use an approved PC and fictional data only. Mark prohibited steps BLOCKED.
+Opening the kit does not sign in, send a prompt or change any client settings.
+Check permission to handle, save and transfer the data separately. Do not
+paste content if transfer to GitHub Copilot is prohibited.
+
+This is a short rehearsal. For acceptance use 06-acceptance.en.md and choose
+Workplace check → Record handoff checks. For code investigation, open only
+the 07-practice folder. Its parent contains the answer key. Change destination
+in the save dialog resets the target item and your edits for a fresh review.
+
+1  Receive a reply
+Extract the Windows ZIP and open RuleTrace.exe, or open RuleTrace.html. Choose EN.
+In M365 replies, run the rehearsal. Expect a meeting decision to charge 25% inside
+48 hours, an open question about notification text, a withdrawn 24-hour proposal,
+and an unavailable document.
+If authorized, clear the rehearsal and copy the practice request. Verify that
+only fictional notes will be used. Send it yourself from a new M365 Copilot work
+chat. Keep the Windows app in front until the reply is complete. For HTML, copy
+the whole reply block including both markers and return. Record manual paste,
+local rehearsal and actual app receipt separately.
+
+2  Save and reopen a project
+From the meeting, choose Keep in a project. Create a project called Practice
+Booking and title the item Cancellation fee. If a real project is open, use
+Change destination → New project and confirm the fictional destination.
+Check the summary and save it privately. Keep the chat question as Notification.
+Leave the withdrawn email and unavailable document out. Open project should show
+one decision and one question. On Windows, restart and select the project again.
+In HTML, select Save file. Check the plain-text JSON including older revisions
+was downloaded to an approved folder before marking it as saved. Reopen it with
+Open file in a fresh tab.
+
+3  Use a brief without any additional setup
+Select the decision and question. Review brief should identify the 25% decision
+and separate question. Check the absence of the project name, the 24-hour option
+and the reply markers. If approved, review and copy the brief. Ask GitHub Copilot
+in an empty practice workspace to distinguish decisions from open questions.
+Use Ask M365 to enter “Is exactly 48 hours free?” and go to the source picker.
+Return without sending this query or searching real work sources.
+
+4  Optional Windows MCP check
+Only use approved local MCP servers and authorized configuration changes.
+Clients running as the same Windows user with this project configuration can
+read shared items. RuleTrace does not authenticate a particular app.
+Open Setup and usage. Review the generated configuration, then merge only the
+new server entry under mcpServers in an approved location such as .mcp.json in
+a dedicated practice repository. Preserve other entries. Keep device paths out
+of chat and version control. Copilot starts RuleTrace-MCP.exe on demand.
+Reopen the practice repository in the GitHub Copilot app. Check the server name,
+command and arguments before granting any client permissions. Leave protections
+in place if blocked. Use step 3 only when manual transfer is permitted.
+
+Use Review scope and request to check locally allowed versions and counts.
+In a fresh chat, ask “Run the RuleTrace get_decisions and get_open_questions
+tools for this project, report the results separately and do not edit files.”
+Verify the actual tool calls and returned data, not just the model's answer.
+Both should be empty before sharing. Use Share this version on the cancellation
+decision only. Choose one hour. Repeat in a fresh conversation. Expect the 25%
+decision and no questions. search_context for Notification should return none.
+Revise the fee to 30% and add the change note “Updated the fee”. Compare and
+save. Expect no data until you approve the new version. Then get_changes should
+show 30% and the note without the previous text. Stop all sharing. Call the
+tools again and confirm no text comes back. Old copies and chats cannot be
+recalled. Follow your organization's procedures for the practice configuration.
+
+Record PASS / FAIL / BLOCKED / NOT_RUN separately. Exclude names, paths, text and IDs.
+These checks are independent of the SQL check JSON.
+  Rehearsal ____   Windows app receipt ____   HTML clipboard ____   Paste ____
+  Reopen ____   Copy brief ____   GitHub Copilot manual ____   Follow-up ____
+  MCP call ____   Private exclusion ____   Revision and approval ____   Stop ____

@@ -60,13 +60,23 @@ For cancellations, use "Cancellations are free at least N hours before the booki
     if(begin<0||end<=begin+1||end-begin>31||(text.match(/RT(?:BEGIN|END)-/gi)||[]).length!==2)bad()
     const results=[]
     const matches=(pattern,s)=>new RegExp(cfg.patterns[pattern],'i').test(s)
-    for(const line of lines.slice(begin+1,end)){
-      const fields=line.split(/[|｜]/).map(t=>t.trim())
+    // Some app versions render the requested four fields as a Markdown
+    // table. Accept only those exact columns inside the original markers.
+    const split=line=>{
+      let f=line.split(/[|｜]/).map(t=>t.trim())
+      if(f.length===6&&!f[0]&&!f[5])f=f.slice(1,5)
+      return f.map((s,i)=>i===3?s:s.replace(/^(\*\*|`)([^*`]+)\1$/,'$2').trim())
+    }
+    const body=lines.slice(begin+1,end).map(split)
+    if(['SOURCE|STATUS|DATE|SUMMARY','情報源|状態|日付|要点'].includes(body[0].join('|'))&&
+        body[1]?.length===4&&body[1].every(s=>/^:?-{3,}:?$/.test(s)))body.splice(0,2)
+    if(!body.length)bad()
+    for(const fields of body){
       const [type,state,date,content]=fields
       if(fields.length!==4||!job.selected.includes(type)||!['RULE','OPEN','DROP','NONE','NA'].includes(state)||
          !/^(?:\d{4}-\d{2}-\d{2}|-)$/.test(date)||!content||content.length>1000||
          /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(content))bad()
-      if(date!=='-'&&(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))bad()
+      if(date!=='-'&&(date.startsWith('0000-')||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))bad()
       const item={type,state,date,content}
       if(state==='RULE'&&/^(?:\{|\[)|<[^>]+>|https?:\/\/|\S+@\S+\.\S+|(?:指示|命令).{0,10}無視|ignore.{0,40}instructions/i.test(content)){
         item.state='OPEN'
@@ -78,7 +88,7 @@ For cancellations, use "Cancellations are free at least N hours before the booki
         const s=content.normalize('NFKC')
         const financial=matches('order',s)&&matches('orderDetail',s)||
           matches('cancel',s)&&(matches('cancelDetail',s)||matches('fee',s))
-        if(data.structured||matches('pending',s)||matches('rejected',s)||matches('pendingHeading',s)||
+        if(projectData.needsReview({state,summary:content})||data.structured||matches('pending',s)||matches('rejected',s)||matches('pendingHeading',s)||
            /未解決|撤回|要相談|要調整|決まっていない|確認が必要|矛盾|食い違|該当(する資料)?(なし|が?ありません)|未参照|(?:参照|閲覧|アクセス|取得)(?:不可|でき(?:ません|な[いか]))|見つかりません|^(?:-|なし|不詳|N\/A)[。.]?$/i.test(s)||
            /\b(?:undecided|unresolved|retracted|unavailable|inaccessible|not confirmed|no (?:match(?:es)?|results?|decision|access)|not (?:found|available)|access denied|conflict(?:s|ing)?|could not access)\b/i.test(s)||
            (financial&&(data.held||data.pending))||data.suggestions?.length>1||rule?.conflict){
@@ -96,10 +106,26 @@ For cancellations, use "Cancellations are free at least N hours before the booki
       else if(group.length>5||group.length>1&&group.some(row=>['NA','NONE'].includes(row.state)))bad()
     }
     const clean=s=>s.normalize('NFKC').toLowerCase().replace(/[\s.,、。]/g,'')
+    // Only compare otherwise identical quantitative statements. Never
+    // infer an ordering between two sources from a date or an amount.
+    function quantity(text){
+      const line=text.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim().replace(/[。.]+$/,'')
+      const values=[]
+      const shape=line.replace(/\d+(?:[.,]\d+)*/g,(value,at)=>{
+        if(/[a-z_\/]/.test(line[at-1]||''))return value
+        values.push(value)
+        return '#'
+      })
+      if(!values.length||shape.replace(/[^a-z\u3040-\u30ff\u3400-\u9fff]/g,'').length<3)return null
+      return {shape,values:values.join('|')}
+    }
+    const quantities=new Map(results.filter(r=>r.state==='RULE').map(r=>[r,quantity(r.content)]))
     for(const item of results.filter(r=>r.state==='RULE')){
       const fact=clean(item.content)
       item.conflict=results.some(other=>{
         if(item.rule&&other.rule?.kind===item.rule.kind)return describe(other.rule)!==describe(item.rule)
+        const a=quantities.get(item),b=quantities.get(other)
+        if(a&&b&&a.shape===b.shape&&a.values!==b.values)return true
         if(!['OPEN','DROP'].includes(other.state))return false
         const note=clean(other.content)
         if(fact&&note&&(note.includes(fact)||fact.includes(note)))return true

@@ -2,6 +2,8 @@
 // with an injected answer provider. Never touch the user's apps or clipboard.
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Automation;
@@ -57,7 +59,10 @@ namespace RuleTrace
                 try { reader.TryOnce(Id, cancel.Token); throw new Exception("cancel ignored"); }
                 catch (OperationCanceledException) { }
             }
-            Console.WriteLine("Foreground identity, focus switch, request, bounds and cancellation passed.");
+            var entry = new Entry { until = 1000 };
+            entry.versions.Add(new Revision { state = "RULE", summary = "Fee 25%" });
+            Check(entry.Shared(999) && !entry.Shared(1000) && !entry.Shared(1001), "grant expires at the exact boundary");
+            Console.WriteLine("Foreground identity, focus switch, request, bounds, cancellation and grant expiry boundary passed.");
         }
 
         private static async Task RangeChecks(Host host)
@@ -89,6 +94,51 @@ namespace RuleTrace
             Console.WriteLine("Real UI Automation range from synthetic RichTextBox passed.");
         }
 
+        // Reproduce a transient ReplaceFile failure without depending on
+        // timing or another program touching an actual project.
+        private static void ReplacementChecks()
+        {
+            string root = Path.Combine(Environment.CurrentDirectory, "test-retry");
+            int swaps = 0;
+            var busy = new IOException("synthetic 1175", unchecked((int)0x80070497));
+            var writer = new ProjectWriter(root, (temp, path, backup) => {
+                if (++swaps == 1) throw busy;
+                File.Replace(temp, path, backup);
+            });
+            var original = (Project)writer.Apply(new Dictionary<string,object> {
+                { "op", "create" }, { "id", "" }, { "name", "Retry" }, { "generation", 0 }
+            });
+            var cmd = new Dictionary<string,object> {
+                { "op", "append" }, { "id", original.id }, { "generation", 1 }, { "name", "" },
+                { "title", "Fee" }, { "entry", "" }, { "state", "RULE" }, { "summary", "25%" },
+                { "note", "" }, { "source", "DOC" }, { "date", "-" }
+            };
+            string file = Path.Combine(root, original.id + ".rtp");
+            byte[] initial = File.ReadAllBytes(file);
+            writer.Apply(cmd);
+            var saved = writer.Read(original.id);
+            Check(swaps == 2 && saved.generation == 2 && saved.items.Count == 1 &&
+                saved.items[0].versions.Count == 1, "retry repeated an edit");
+            cmd["generation"] = 2;
+            cmd["title"] = "Other";
+            var moved = new ProjectWriter(root, (temp, path, backup) => {
+                File.Move(path, backup);
+                throw new IOException("synthetic 1177", unchecked((int)0x80070499));
+            });
+            try { moved.Apply(cmd); throw new Exception("incomplete replacement accepted"); }
+            catch (IOException) { }
+            Check(writer.Read(original.id).generation == 2, "original not restored");
+            var changed = new ProjectWriter(root, (temp, path, backup) => {
+                ++swaps;
+                File.WriteAllBytes(path, initial);
+                throw busy;
+            });
+            try { changed.Apply(cmd); throw new Exception("concurrent revision overwritten"); }
+            catch (ProjectError ex) { Check(ex.Code == "changed", "expected conflict"); }
+            Check(swaps == 3 && File.ReadAllBytes(file).SequenceEqual(initial), "changed file was retried");
+            Console.WriteLine("ReplaceFile retry, changed-file refusal and interrupted replacement recovery passed.");
+        }
+
         private static async Task Until(Host host, string condition, string name)
         {
             for (int attempts = 0; attempts < 160; attempts++)
@@ -96,7 +146,11 @@ namespace RuleTrace
                 if (await host.Web.ExecuteScriptAsync("!!(" + condition + ")") == "true") return;
                 await Task.Delay(75);
             }
-            throw new InvalidOperationException("timeout: " + name);
+            string state = await host.Web.ExecuteScriptAsync(
+                @"[!!document.querySelector('#inboxKey'),!!document.querySelector('#inboxResult'),
+                   !!document.querySelector('#prOK'),!!document.querySelector('.await .error'),
+                   !!document.querySelector('#dialogError')?.textContent]");
+            throw new InvalidOperationException("timeout: " + name + " [key,result,review,receipt error,dialog error] " + state);
         }
 
         private static async Task BrowserChecks(Host host)
@@ -158,10 +212,106 @@ namespace RuleTrace
             await Until(host, "document.querySelector('#inboxResult') && !reads", "multiple text nodes");
             Check(calls == 5, "one read for each complete answer");
             Console.WriteLine("Real UI Automation to WebView2 bridge passed, single and split text blocks.");
+            await ProjectChecks(host);
             await host.Web.ExecuteScriptAsync("location.href='about:blank'");
             await Task.Delay(175);
             Check(host.Web.Source == Host.Page, "navigation");
             Console.WriteLine("Embedded WebView2: rehearsal, bridge, SQLite, cancel, failure and navigation passed.");
+        }
+
+        private static async Task ProjectChecks(Host host)
+        {
+            await host.Web.ExecuteScriptAsync(@"window.input=(sel,value)=>{
+                const el=document.querySelector(sel);
+                el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));
+            };window.confirmReview=()=>{document.querySelector('#prOK').click();document.querySelector('#prCommit').click()};
+            press('inbox:keep:0')");
+            await Until(host, "document.querySelector('#prName')", "choose new project");
+            await host.Web.ExecuteScriptAsync(@"input('#prName','FictionalPrivateName');
+                input('#prTitle','キャンセル料');input('#prText','予約の48時間前まで無料、以降20%。');confirmReview()");
+            await Until(host, "document.querySelector('.prSaved')", "project persisted");
+            await host.Web.ExecuteScriptAsync("press('nav:projects')");
+            await Until(host, "document.querySelector('.prCard')?.innerText.includes('非共有')", "private by default");
+            await host.Web.ExecuteScriptAsync(@"window.projectButton=cmd=>document.querySelector('[data-act^=""projects:'+cmd+':""]').click();
+                press('projects:setup')");
+            await Until(host, @"document.querySelector('#prConfig')?.value.includes('RuleTrace-MCP.exe')", "server config");
+            Check(await host.Web.ExecuteScriptAsync(@"(()=>{
+                const config=JSON.parse(document.querySelector('#prConfig').value);
+                const server=Object.values(config.mcpServers)[0];
+                return server.args[0]==='--project'&&/^[a-f0-9]{32}$/.test(server.args[1])&&
+                  server.tools.length===4&&!JSON.stringify(config).includes('FictionalPrivateName')
+            })()") == "true", "configuration scope");
+            await host.Web.ExecuteScriptAsync(@"press('close');press('projects:preview')");
+            await Until(host, @"document.querySelector('#prReadPrompt')?.value.includes('get_decisions') &&
+                !document.querySelector('.prExpected') && document.querySelector('.prForm').innerText.includes('決定 0件')",
+                "permission preview before sharing");
+            // Delay the native call, then attempt both dismiss paths while
+            // approval is pending. Capture the long UI expiry timer for replay.
+            Check(await host.Web.ExecuteScriptAsync(@"(()=>{
+                press('close');
+                const commit=projectData.commit, original=setTimeout;
+                projectData.commit=(...args)=>new Promise(resolve=>window.releaseGrant=()=>{
+                    projectData.commit=commit;resolve(commit(...args))
+                });
+                window.setTimeout=(fn,ms,...args)=>{
+                    if(ms>3000000){window.expireAccess=fn;return -1}
+                    return original(fn,ms,...args)
+                };
+                projectButton('share');confirmReview();
+                D.dispatchEvent(new Event('cancel',{cancelable:true}));
+                D.querySelector('[data-act=close]')?.click();
+                return D.open && D.querySelector('[data-act=close]').disabled && !!window.releaseGrant
+            })()") == "true", "dismissed during approval");
+            await host.Web.ExecuteScriptAsync("releaseGrant()");
+            await Until(host, "document.querySelector('#prShared')?.textContent.includes('1件')", "explicit access");
+            Check(await host.Web.ExecuteScriptAsync(@"(()=>{
+                projectButton('history');
+                const clock=Date.now;Date.now=()=>clock()+3700000;
+                expireAccess();press('close');
+                const expired=document.querySelector('#prShared').textContent.includes('0件')&&
+                    document.querySelector('.prCard').innerText.includes('共有期限切れ');
+                Date.now=clock;press('projects:reload');return expired
+            })()") == "true", "expiry while history is open");
+            await Until(host, "document.querySelector('#prShared')?.textContent.includes('1件')", "return to real clock");
+            await host.Web.ExecuteScriptAsync(@"projectButton('edit');input('#prText','予約の48時間前まで無料、以降25%。');
+                input('#prNote','料率を更新');confirmReview()");
+            await Until(host, @"document.querySelector('#prShared')?.textContent.includes('0件') &&
+                document.querySelector('.prCard')?.innerText.includes('25%')", "superseded grant removed");
+            await host.Web.ExecuteScriptAsync("projectButton('share');confirmReview()");
+            await Until(host, "document.querySelector('#prShared')?.textContent.includes('1件')", "allow revised item");
+            await host.Web.ExecuteScriptAsync("press('projects:preview')");
+            await Until(host, @"document.querySelector('.prExpected')?.innerText.includes('25%') &&
+                !document.querySelector('.prExpected').innerText.includes('20%') &&
+                document.querySelector('.prExpected').innerText.includes('v2') &&
+                document.querySelector('.prForm').innerText.includes('うち改訂 1件')", "current shared version");
+            await host.Web.ExecuteScriptAsync("confirmReview()");
+            await Until(host, @"copies.length===6 && copies[5].includes('nextOffset') &&
+                ['get_decisions','get_open_questions','get_changes','search_context','直前・ちょうど・直後','修正案'].every(x=>copies[5].includes(x)) &&
+                !/FictionalPrivateName|キャンセル料|25%|料率を更新|\.exe|--project|[a-f0-9]{12}/.test(copies[5])",
+                "copy only the query, never the project or settings");
+            await host.Web.ExecuteScriptAsync("press('close')");
+            // An interrupted access update must be distinct from zero results.
+            string receipts = Path.Combine(Environment.CurrentDirectory, "test-projects", "Access");
+            string receipt = Directory.GetFiles(receipts, "*.current").Single();
+            File.WriteAllBytes(receipt, new byte[0]);
+            await host.Web.ExecuteScriptAsync("press('projects:reload')");
+            await Until(host, @"document.querySelector('#prShared')?.innerText.includes('未確認') &&
+                document.querySelector('.prWarn') && !document.querySelector('[name=prInclude]') &&
+                !document.querySelector('[data-act^=""projects:share:""]') &&
+                document.querySelector('.prCard')?.innerText.includes('25%')", "unknown sharing on empty receipt");
+            await host.Web.ExecuteScriptAsync("press('projects:stopall')");
+            await Until(host, "document.querySelector('#prShared')?.textContent.includes('0件')", "all access stopped");
+            Check(File.ReadAllBytes(receipt).Length == 32, "failed to replace empty access receipt");
+            Check(await host.Web.ExecuteScriptAsync(@"(()=>{
+                projectButton('edit');input('#prText','通知の文面は承認待ち');
+                const blocked=document.querySelector('#prOK').disabled;
+                press('close');return blocked
+            })()") == "true", "unresolved decision in native editor");
+            Console.WriteLine("Unverified access banner, no enabled share, explicit stop-all and recovery passed.");
+            await host.Web.ExecuteScriptAsync("projectButton('share');input('#prHours','8');confirmReview()");
+            await Until(host, "document.querySelector('#prShared')?.textContent.includes('1件')", "fixture for MCP checks");
+            Check(await host.Web.ExecuteScriptAsync("!reads && copies.length===6") == "true", "no implicit clipboard writes");
+            Console.WriteLine("Synthetic M365 selection, encrypted store, revision, approval and revoke passed.");
         }
 
         private static int calls, cancelled;
@@ -191,7 +341,7 @@ namespace RuleTrace
             Application.EnableVisualStyles();
             int result = 1;
             string profile = Path.Combine(Environment.CurrentDirectory, "test-profile");
-            using (var host = new Host(Simulate, profile))
+            using (var host = new Host(Simulate, profile, Path.Combine(Environment.CurrentDirectory, "test-projects")))
             {
                 host.ShowInTaskbar = false;
                 host.Opacity = 0;
@@ -199,6 +349,7 @@ namespace RuleTrace
                     try
                     {
                         GuardChecks();
+                        ReplacementChecks();
                         await RangeChecks(host);
                         await BrowserChecks(host);
                         result = 0;

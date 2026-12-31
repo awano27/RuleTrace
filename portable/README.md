@@ -14,6 +14,8 @@ python -B -m unittest discover -s tests
 python -B tests/portable.py --browser chromium
 python -B tests/extended.py --browser chromium
 python -B tests/receipt.py --browser chromium
+python -B tests/projects.py --browser chromium
+python -B tests/app_integration.py --browser chromium
 python -B tests/browser.py
 python -B tests/stdio.py
 ```
@@ -25,6 +27,8 @@ python -B tests/portable.py --browser msedge chrome
 python -B tests/extended.py --browser msedge
 python -B tests/extended.py --browser chrome
 python -B tests/receipt.py --browser msedge chrome
+python -B tests/projects.py --browser msedge chrome
+python -B tests/app_integration.py --browser msedge chrome
 ```
 
 - `portable/build.py` は同梱した依存ファイルのハッシュを確認し、HTML に UI、見本、SQLite、ライセンスを埋め込みます。ビルドそのものはネットワークを使いません。
@@ -38,6 +42,21 @@ python -B tests/receipt.py --browser msedge chrome
 - [依頼と解析](receipt.js)ではリクエストごとに異なる12桁の目印を使い、40000文字までの回答を扱います。会議・チャット・メール・文書はそれぞれ最大5行、要点は1行1000文字までです。指定外の資料、異なる目印、欠落した終了行、形式外の行を含む回答は取り込みません。依頼した資料の回答がなければ「回答なし」と表示します。
 - [受信画面](inbox.js)は待機を開始したときだけ、最大5分間、1つの回答を待ちます。タブを切り替えて戻る方式は [Clipboard.readText](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/readText) を1回呼び出し、**その時点の文字列**を読み取ります。別のコピー内容であっても照合までに読み取りが発生します。避けたい場合は「自動取得しない」を選んでください。停止後のボタン操作による読み取りや手動貼り付けは可能です。
 - 「クリア」、別画面への移動、新規依頼で以前の受信内容を破棄します。マーカーは認証手段ではありません。要確認や撤回を示す表現、既知の検証条件の不一致などを判別しますが、すべての誤りや資料内の指示を検出できるわけではありません。要点の本文を含む依頼文は、選択し、内容を確認した後にコピーできます。コピー後の送信は利用者が行います。
+- 同じ表現の数値違いは競合の候補です。意図の違う数値も検出する場合があり、言い換えの矛盾は検出できないことがあります。判断が必要なら資料を絞って調べ直してください。保存した要点は元の候補から一度だけ渡す操作を解除し、プロジェクトから確認した版を渡します。
+- クリップボードへの書き込み中は、この画面で別のコピーを開始できません。処理が終わってから改めてコピーし、送信前に入力内容を確認してください。他のアプリやタブからの書き込みは制御しません。
+
+## 案件と版を利用する
+
+[要件と受入条件](../docs/project-context.md)と[架空案件の確認手順](project-check.ja.txt)に沿って試せます。案件、検索語、共有設定を使って Microsoft 365 を直接検索する仕組みはありません。「再確認」は次の調査のテーマを入力する画面を開きます。依頼文を見てから利用者が送信します。
+
+1. 回答の「プロジェクトに残す」から見出しと要約を確認します。競合・未決は要確認、撤回は既存の項目への記録に限ります。「参照不可」「回答なし」は保存しません。どの資料がどの仕様を変更するかは人が指定します。
+2. 新しい資料を同じ項目に関連付け、日付、状態、変更前後を確認します。見出しは固定です。同じ状態で要約が同一なら版を作りません。要確認を解消するときは確認できた新しい条件を書きます。過去の日付には注意を表示します。
+3. 現行版を絞り込んで「依頼文を確認」を使います。検索は旧版も対象です。旧版にだけ一致した場合は「履歴」で見られます。絞り込み変更時に依頼文への選択を解除します。
+4. 「保存先を変更」で別案件や新規案件を選択できます。HTML では案件ファイルも開けます。元の回答はそのまま、入力途中の要約と確認はリセットします。旧版で保存した決定でも「承認待ち」などの未決表現があれば、履歴を保ったまま共有を保留します。要確認として保存するか、根拠を確かめてから修正してください。
+
+上限は1案件100項目・合計400版、案件名60文字、見出し64文字、要約500文字、変更メモ120文字。入力は1行です。日付不明は `-` として記録します。[確認ルール](privacy.json)は連絡先、URL、認証情報や指示の一部を見つけます。機密判定や原文の正確さは保証しません。
+
+単体 HTML のデータはタブ内にあります。「ファイルに保存」は案件ごとに全履歴を含む平文の `ruletrace.project/1` JSON を作ります。保存を中止したら再試行できます。ファイルを確認するまで画面の未保存表示を残してください。別タブや以前のファイルの変更を自動で統合しません。同じタブに同名または同じ ID の案件がある場合、ファイルを読み込んでも上書きしません。開く場合は新しいタブを使い、版と出典を確認してください。Windows の暗号化ファイルとは互換性がありません。
 
 ### Windows x64 版をビルドする
 
@@ -51,9 +70,46 @@ python -B portable/windows/build.py --sdk Microsoft.Web.WebView2.1.0.4443.33.nup
 
 [ビルド処理](windows/build.py)は SDK の SHA-256 を固定し、.NET Framework 付属のコンパイラーを使います。配布 ZIP には署名なしの実行ファイル、必要な DLL、ライセンスと通知、操作手順、予備の HTML を収録します。テストプログラムやテスト用ブラウザーのフォルダーは含めません。
 
-- [Windows ホスト](windows/Host.cs)は埋め込んだページを WebView2 の InPrivate ウィンドウに表示します。表示用の `https://ruletrace.invalid/` へのリクエストはホスト内で処理します。受信と中止だけを許可し、別ページへの移動を拒否します。WebView2 が使用するフォルダーは `%LOCALAPPDATA%\RuleTrace\WebView2` です。
+- [Windows ホスト](windows/Host.cs)は埋め込んだページを WebView2 の InPrivate ウィンドウに表示します。表示用の `https://ruletrace.invalid/` へのリクエストはホスト内で処理します。受信・中止と、項目を限定した案件操作を別々に受け付け、別ページへの移動を拒否します。WebView2 が使用するフォルダーは `%LOCALAPPDATA%\RuleTrace\WebView2` です。
 - [読み取り処理](windows/Capture.cs)は、前面のウィンドウが[対応パッケージ](https://learn.microsoft.com/en-us/windows/client-management/deploy-unified-copilot-app) `Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe` の場合だけ [Windows UI Automation](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/find-and-highlight-text-using-ui-automation) で回答の目印を探します。文字が取得できる表示が必要です。キー入力、画面撮影、アカウントの確認は行いません。パッケージ名だけでは職場アカウントかを区別できません。送信前に利用者が確認してください。
 - [Windows 検証](../tests/WindowsChecks.cs)は、対象の識別にテスト用の値を使い、専用の入力欄と WebView2 に架空の回答を表示します。文字範囲の取得、複数の表示要素に分かれた回答、中止、対象外や不正な入力、検証ボードへの引き渡しを確認します。実際の M365 への接続はありません。実機では [社内確認キット](company-check.ja.txt) の追加確認を使います。
+
+### GitHub Copilot アプリから直接読む
+
+Windows 用 ZIP の `RuleTrace.exe` が案件を管理し、`RuleTrace-MCP.exe` が内容を読み取ります。利用に Python は不要です。[GitHub のアプリ向け案内](https://docs.github.com/en/copilot/how-tos/github-copilot-app/customize-github-copilot-app)では、リポジトリまたは Copilot CLI に設定した MCP サーバーをアプリから利用できます。組織や環境による制限は別に確認してください。
+
+- 案件を開いて「設定例と使い方」を選択します。同梱の実行ファイルの絶対パスと `--project` に続く案件 ID を含む構成を確認します。[GitHub の設定仕様](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)に沿って、許可された案件専用の `.mcp.json` などの `mcpServers` に項目を追加します。既存設定を上書きせず、端末固有の設定を公開しないでください。
+- アプリで対象リポジトリを開き、サーバー名を確認します。案件の「この版を共有」で1時間または8時間許可します。使い終えたら「共有を停止」または「この案件の共有を全て停止」。MCP は [標準入出力](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)を使い、呼び出しごとに現在の許可を調べます。アプリ名やリポジトリの本人性は検証しません。同じ Windows ユーザーでこの設定を使う他のクライアントにも共有内容が見えます。
+- 取得した内容を AI がどう扱うかはクライアント側の設定に依存します。過去の会話にある情報は取り消せません。新しい会話から実際のツールの呼び出し結果を確認してください。
+- 「共有内容と依頼文を確認」では開いた時点の許可を表示します。コピーする依頼文に本文や PC の設定は入りません。GitHub Copilot が読み取った内容は GitHub Copilot 側で処理されます。許可状態の表示だけでは、呼び出しや受信を証明できません。
+- 旧版から移行する場合は先に旧版で共有を停止し、設定が新しい実行ファイルを指すことを確認してクライアントを開き直してください。必要な版だけ再許可します。別の実行ファイルを使う既存の接続や設定を RuleTrace が更新することはありません。
+
+| ツール | 読める内容 |
+| --- | --- |
+| `get_decisions` | 許可中の決定 |
+| `get_open_questions` | 許可中の未決事項。実装の前に確認する質問 |
+| `get_changes` | 2版以上ある許可中の項目の現行版と、確認した変更メモ |
+| `search_context` | 許可中の現行版で `query` が見出し・要約・変更メモに含まれる項目 |
+
+1回20件までです。`nextOffset` が数値なら `offset` に指定して続けます。案件切り替えやパスの引数、書き込みの操作はありません。このサーバーは [Python の SQL 用 MCP](../docs/python.md) と独立しています。
+
+### 保存先と復旧
+
+- 案件は `%LOCALAPPDATA%\RuleTrace\Projects` に [Windows の現在のユーザー向け保護](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope?view=netframework-4.8) を使って保存します。同じ Windows アカウントで動く他のソフトウェアからの分離は保証しません。
+- 書き込み時に保存済みの世代を確認します。別画面で先に更新した場合は開き直して比較してください。アクセス権や容量の問題、破損時には元ファイルを保持し、他の正常な案件を使えます。ファイルを手で編集しないでください。
+- 共有状態は暗号化ファイルと `Access` 内の照合用データの両方が一致する場合にのみ有効です。片方だけを復元したときや更新が途中で止まったときは共有を再確認してください。両方を同時に以前の状態へ戻すと、期限内の共有も戻る可能性があります。復元時は先に MCP を止め、共有状況を確認してから再開してください。
+- 「共有状態は未確認」の間、MCP は本文を返さずエラーを通知します。案件の内容を確認し、再読込で解消しない場合は「この案件の共有を全て停止」で許可を解除します。停止の完了を確認してから、許可が必要な項目だけを再度共有してください。停止も確認できない場合はサーバーの利用を中断し、端末の管理担当に確認します。
+- `--test` は専用の保存先に架空の案件を作り、[Windows 操作チェック](../tests/WindowsChecks.cs) と [MCP SDK による確認](../tests/project_mcp.py) を実行します。出力先にあるテスト用プログラム、架空データ、ブラウザーのプロファイルは配布 ZIP に含みません。配布用の実行ファイルの通信形式だけを調べる場合は `python -B tests/project_mcp.py 展開先 --wire-only` を使います。この確認では架空の新規 ID を使い、既存案件を列挙しません。
+
+## 両アプリで確認する
+
+[連携要件](../docs/copilot-app-integration.md)に対応する[確認票](../docs/copilot-app-acceptance.md)を日英両方の画面と ZIP に同梱しています。「社内確認キット」→「連携結果を記録」を開きます。
+
+- 「端末内の予行」は回答の書式・保存・再調査だけを扱います。「両アプリと架空メモ」で実アプリの受け渡しを確認できます。資料の検索まで試す場合は、許可された架空の資料を用意し「両アプリと社内の架空資料」を選びます。
+- 確認票の指示と正解は `06-acceptance.ja.md` にあります。単体 HTML でも「連携結果を記録」→「確認手順を開く」から手順を読んで「練習用コードを保存（ZIP）」が使えます。GitHub Copilot の練習用作業先には `07-practice` 内の2ファイルだけを使ってください。バンドルの親フォルダー全体を対象にしないでください。テストは意図的に境界と料率の違いを見逃します。
+- 試した範囲、取り込み方法、引き渡し方法、資料の組み合わせごとに判定を保存します。タブを閉じる前に必要な結果を JSON で書き出してください。記録は定型の方式・試験番号・判定・理由と自己申告のみで、受信本文・案件名・ローカルパスを含みません。
+- `stage_results` は資料の参照、取り込み、引き渡し、開発・再調査を分けて集計します。予行では空です。`route_pass_self_reported` は該当する I・V・H・G がすべて合格で、利用者が受け渡しを確認した場合に限り真になります。資料を参照できなかった場合やモデルが調査を誤った場合も、成立した経路を区別できます。
+- `source_to_development_self_reported` はさらに、対象の資料と D1・D2 が合格し、同じ架空資料で版管理を含む一連の操作を行ったことを別途申告した場合だけ真です。`service_connection_verified` は常に偽です。実際の利用可否は会社環境で判定してください。SQL 確認用の記録とは独立しています。
 
 ## データと実行の境界
 
