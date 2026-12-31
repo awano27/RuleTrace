@@ -126,14 +126,14 @@ The standard prompt omits the original messages and pasted SQL. It includes the 
 
 **Two orders, ¥8,000. Which payment gets the refund?** Stores A and B each have an order numbered `00123` for ¥4,000. A customer returns order O1, **placed at A and collected at B**. Which payment would the query select?
 
-<a href="RuleTrace.html" title="Try the fix in RuleTrace.html"><picture>
+<picture>
   <source media="(max-width: 600px)" srcset="docs/review-mobile.en.png">
   <img src="docs/review.en.png" alt="Both orders cost ¥4,000. Dashed lines connect O1 to P1 and O2 to P2. The query crosses the lines and swaps the payments.">
-</picture></a>
+</picture>
 
 The policy calls for the payment at the store that took the order, **P1** at A. The sample query matches on the pickup store. It selects **P2** at B, the payment for another order. The count and total still match.
 
-Open [RuleTrace.html](RuleTrace.html) in a fresh tab to try this example without Copilot. Select **Try the fix** to match by ordering store. The lines uncross, and the results go from **6 of 7 cases differing to all 7 matching**. Choose **Show original** to compare again. The example never issues a refund.
+Open [RuleTrace.html](https://github.com/awano27/RuleTrace/releases/download/v0.5.0-preview/RuleTrace.html) in a fresh tab to try this example without Copilot. Select **Try the fix** to match by ordering store. The lines uncross, and the results go from **6 of 7 cases differing to all 7 matching**. Choose **Show original** to compare again. The example never issues a refund.
 
 Using the published v0.4.0 release? Choose **Paste SQL → Use suggestion → Run this SQL** to try the same fix.
 
