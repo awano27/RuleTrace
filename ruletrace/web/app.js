@@ -1,6 +1,9 @@
 'use strict'
 const $=s=>document.querySelector(s)
 const paths={
+ inbox:'M3 13l3-9h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M3 13h5l2 3h4l2-3h5 M12 2v8 M9 7l3 3 3-3',
+ chat:'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H3V5a1 1 0 0 1 1-1z M7 9h10 M7 13h6',
+ mail:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M2 6l10 7L22 6',
  board:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  tests:'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M8 9l1.5 1.5 3-3 M15 9h2 M8 15l1.5 1.5 3-3 M15 15h2',
  clock:'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2',
@@ -37,8 +40,9 @@ const box=(key)=>`<span class="iconbox">${I(key)}</span>`
 const yen=n=>'¥'+n.toLocaleString('ja-JP')
 let sources,pages,stateNames,probeNames,fields
 function refreshLabels(){
- sources={workiq:'Work IQ',graph:T('Teams 会議'),manual:T('会議メモ'),sample:T('サンプル')}
+ sources={workiq:'Work IQ',graph:T('Teams 会議'),manual:typeof portableEngine==='undefined'?T('会議メモ'):L('取り込みメモ','Imported notes'),sample:T('サンプル')}
  pages={board:['board',T('検証ボード')],lab:['branch',T('カスタムルール')],tests:['tests',T('テスト一覧')],history:['clock',T('実行履歴')],sql:['code',T('SQL エディター')],copilot:['plug',T('Copilot 連携')],kit:['check',T('社内確認キット')]}
+ pages.inbox=['inbox',L('M365 自動取得','M365 replies')]
  stateNames={same:T('差なし'),unknown:T('未検証'),review:T('要確認')}
  probeNames={base:T('基本例'),number:T('同じ店舗で異なる注文番号'),amount:T('異なる決済金額'),alternate:T('別の店舗・番号と決済順'),time:T('期限から離れた時刻'),
  small:T('少額の決済（900円）'),lower:T('999円と1,000円'),upper:T('1,001円と100万円'),boundary:T('SQLの境界例')}
@@ -73,6 +77,7 @@ const api=async(route,body={})=>{
 }
 function toast(s){const e=$('#toast');e.textContent=s;e.classList.add('show');clearTimeout(noticeId);noticeId=setTimeout(()=>e.classList.remove('show'),3500)}
 function modal(h,body,actions=''){
+ if(offline&&view==='inbox')inbox.pause()
  D.innerHTML=`<div class="bar"><h2 id="dt">${esc(h)}</h2>${square('close','close',T('閉じる'))}</div><div class="body">${body}<div id="dialogError" role="alert" class="error"></div></div>${actions?`<div class="dfoot">${actions}</div>`:''}`
  D.setAttribute('aria-labelledby','dt')
  if(!D.open)D.showModal()
@@ -92,35 +97,94 @@ function error(err){
 function nav(){
  const links=keys=>keys.map(k=>`<button data-act="nav:${k}" class="${view===k?'active':''}" ${view===k?'aria-current="page"':''}>${I(pages[k][0])}${pages[k][1]}${k==='tests'&&saved.length?`<small>${saved.length}</small>`:''}</button>`).join('')
  $('#rail').innerHTML=`<div class="brand"><img src="/mark.svg" alt="">RuleTrace</div>
- <div class="section">${T("ワークスペース")}</div><nav class="nav">${links(['board','lab','tests','history'])}</nav>
+ <div class="section">${T("ワークスペース")}</div><nav class="nav">${links(offline?['board','inbox','lab','tests','history']:['board','lab','tests','history'])}</nav>
  <div class="section">${T("開発ツール")}</div><nav class="nav">${links(offline?['sql','copilot','kit']:['sql','copilot'])}</nav>
  <div class="lower">${button('help',T('使い方'),'help','')}<div class="device">${box('pc')}<div><b>${T("ローカル環境")}</b><small>RuleTrace v${cfg.version}</small></div></div></div>`
  $('#top').innerHTML=`<div class="crumb"><button class="menu square" data-act="menu" aria-label="${T("メニュー")}">${I('menu')}</button><span class="proj inline">${I(offline?'pc':'folder')}${offline?T('インストール不要版'):cfg.targets.orders===samplePath?T('サンプルプロジェクト'):T('ローカルプロジェクト')}</span><span class="chev">${I('arrow')}</span><strong>${pages[view][1]}</strong></div>
- <div class="actions"><div class="connection"><i class="dot"></i>${offline?T('端末内で処理'):T('ローカル接続')}</div><span class="divider"></span><button class="lang" data-act="lang" aria-label="${L('Switch to English','日本語に切り替える')}">${L('EN','日本語')}</button>${button('import',offline?T('M365 から取り込む'):T('会議を取り込む'),'plus','btn primary')}</div>`
+ <div class="actions"><div class="connection"><i class="dot"></i>${offline?T('端末内で処理'):T('ローカル接続')}</div><span class="divider"></span><button class="lang" data-act="lang" aria-label="${L('Switch to English','日本語に切り替える')}">${L('EN','日本語')}</button>${button('import',offline?T('M365 から取り込む'):T('会議を取り込む'),'plus',view==='board'&&res?.example?'btn':'btn primary')}</div>`
  document.title=pages[view][1]+' — RuleTrace'
 }
 const samplePath='ruletrace/samples/orders.sql'
-async function run(show=true){
+// Keep the provenance of the current query independent of the opening tour.
+function sqlSource(){
+ if(!sqlOverride)return offline?'見本SQL':'ファイル'
+ if(sqlOverride.generated==='review')return '見本の修正案'
+ if(sqlOverride.generated)return '条件から作ったSQL案'
+ return sqlOverride.sample?'見本SQL':'入力SQL'
+}
+const enteredSQL=()=>sqlOverride!=null&&!sqlOverride.generated&&!sqlOverride.sample
+const displayedSQL=()=>res.example==='original'?T('見本SQL'):res.example==='revised'?L('修正案','Revised SQL'):T('現行SQL')
+function editSQL(generated){
+ ++runId
+ sqlOverride={text:$('#editor').value,generated}
+ res={state:'unknown',when:'—',message:'未検証です。編集中の SQL を再検証してください。',suggested:res.suggested}
+ $('#sqlError').textContent=''
+}
+function useSuggestion(text){
+ $('#editor').value=text
+ // Capture just the parameters that produced this query. The user may then
+ // try the same SQL against a different rule before exporting it.
+ editSQL(isOrder()?{rule:opts.rule}:{rule:opts.rule,hours:opts.hours,fee:opts.fee})
+ $('#editor').focus()
+}
+async function run(show=true,opening=false){
  $('#toast').classList.remove('show')
  let id=++runId
- const req={options:opts};if(sqlOverride!=null)req.sql=sqlOverride
- if(offline){
-  res={state:'unknown',message:T('現在の条件で検証しています。'),when:'—'}
+ const req={options:opts};if(sqlOverride)req.sql=sqlOverride.text
+ res={state:'unknown',message:T('現在の条件で検証しています。'),when:'—',suggested:res?.suggested}
+ // Keep a live Python editor editable during a run, but never leave the
+ // previous file or its actions available while a reload is in progress.
+ if(offline||view!=='sql'||!sqlOverride){
   M.innerHTML=`<div class="loading" role="status">${T("架空データで検証中…")}</div>`
   M.inert=true
  }
  let r
  try{r=await api('inspect',req)}catch(e){r={state:'unknown',message:e.message}}
  if(id!==runId)return false
- if(offline)M.inert=false
+ M.inert=false
  if(!offline&&r.message&&sqlOverride!=null&&!r.suggested&&res?.suggested)r.suggested=res.suggested
- res={...r,when:clock()}
- tab='all';segment='both'
- historyRows.unshift({time:res.when,opts:{...opts},ok:r.allMatch,msg:r.message,where:sqlOverride!=null?'入力SQL':offline?'見本SQL':'ファイル',diff:r.diff,probes:r.probes,skipped:r.skipped,partial:r.analysis?.partial||r.analysis?.truncated,sql:r.sql})
- historyRows=historyRows.slice(0,50)
- render()
+ showResult(r,opening&&isOpeningExample(r)?'original':'')
  if(show)toast(localMessage(r.message)||T('検証を実行しました'))
  return true
+}
+function showResult(r,example=''){
+ res={...r,example,when:clock()}
+ tab='all';segment='both'
+ const where=sqlSource()
+ historyRows.unshift({time:res.when,opts:{...opts},ok:r.allMatch,msg:r.message,where,diff:r.diff,probes:r.probes,skipped:r.skipped,partial:r.analysis?.partial||r.analysis?.truncated,sql:r.sql})
+ historyRows=historyRows.slice(0,50)
+ render()
+}
+// Only the bundled opening query gets a guided comparison. A pasted query
+// (even identical text), an imported rule or a project file uses the normal board.
+function isOpeningExample(r){
+ return isOrder()&&cfg.targets.orders===samplePath&&!cfg.customSchema&&opts.source==='sample'&&
+   r.diff&&!r.diff.ok&&r.suggested&&r.sql.trim()===r.suggested.replace('o.order_store','o.pickup_store')&&
+   r.expected.length===2&&r.actual.length===2&&r.expected.every(([o,p,amount])=>
+     r.actual.some(([id,payment,value])=>id===o&&payment!==p&&value===amount))
+}
+async function switchExample(){
+ const control=$('[data-act="switch-example"]')
+ if(!control||!res.example||view!=='board')return
+ const fixing=res.example==='original',sql=fixing?res.suggested:null
+ const id=++runId
+ const label=control.innerHTML
+ control.textContent=L('検証中…','Running…')
+ try{
+   const r=await api('inspect',fixing?{options:opts,sql}:{options:opts})
+   // A new draft, dialog or view takes priority over a late demo response.
+   if(id!==runId||!control.isConnected||D.open)return
+   if(!r.diff)throw Error(r.message||T('比較結果がありません。'))
+   sqlOverride=fixing?{text:sql,generated:'review'}:null
+   const step=fixing?(r.allMatch?'revised':''):(isOpeningExample(r)?'original':'')
+   showResult(r,step)
+   $('[data-act="switch-example"]')?.focus({preventScroll:true})
+ }catch(e){
+   if(id===runId&&control.isConnected&&!D.open)
+     $('#exampleError').textContent=L('切り替えられませんでした。直前の結果を表示しています。','Could not switch. Showing the previous result. ')+localMessage(e.message)
+ }finally{
+   if(control.isConnected)control.innerHTML=label
+ }
 }
 function render(){
  nav()
@@ -130,6 +194,7 @@ function render(){
  if(view==='sql')editor()
  if(view==='copilot')copilot()
  if(view==='kit'&&offline)companyKit.show()
+ if(view==='inbox'&&offline)inbox.show()
 }
 function table(headers,rows){
  return `<div class="tablewrap"><table><thead><tr>${headers.map(v=>`<th>${esc(v)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
@@ -138,7 +203,7 @@ function node(row,side){
  const [id,store,pickup,no,amount]=row,pay=side==='pay'
  return `<div class="node ${side}">${box(pay?'card':'package')}<div class="inner">
  <div class="line1"><span>${pay?T('決済'):T('注文')} ${esc(id)}</span><b>${yen(pay?no:amount)}</b></div>
- <div class="line2">${pay?`${T("決済店舗 ")}${esc(store)}${T("店")}`:`${T("注文 ")}${esc(store)}${T("店 &nbsp;·&nbsp; 受取 ")}${esc(pickup)}${T("店")}`}</div>
+ <div class="line2">${pay?`${T("決済店舗 ")}${esc(store)}${T("店")}`:`<span>${T("注文 ")}${esc(store)}${T("店")}</span><span>${L('受取 ','Pickup ')}${esc(pickup)}${T("店")}</span>`}</div>
  </div><span class="port"></span></div>`
 }
 function diagram(){
@@ -157,16 +222,67 @@ function diagram(){
  const count=mismatch||r.diff.extra
  const charge=r.actual.reduce((v,row)=>v+row[2],0),expected=r.expected.reduce((v,row)=>v+row[2],0)
  const match=r.actual.length===r.expected.length&&charge===expected
- return `<section class="panel"><div class="bar"><div class="inline"><h2>${T("データの対応関係")}</h2>${bad?badge(T('基本例で')+count+T('件の差異'),'red','alarm'):badge(T('基本例'))}</div>
- <div class="switch" role="group" aria-label="${T("表示する線")}">${[['both',T('比較')],['actual',T('現行SQL')],['expected',T('期待値')]].map(([key,l])=>`<button data-act="segment:${key}" class="${key===segment?'on':''}" aria-pressed="${key===segment}">${l}</button>`).join('')}</div></div>
+ return `<section class="panel pairMap"><div class="bar"><div class="inline"><h2>${r.example?title(opts):T("データの対応関係")}</h2>${bad?badge(T('基本例で')+count+T('件の差異'),'red','alarm'):r.example?badge(L('基本例で一致','Base case matched'),'green','check'):badge(T('基本例'))}</div>
+ <div class="switch" role="group" aria-label="${T("表示する線")}">${[['both',T('比較')],['actual',displayedSQL()],['expected',T('期待値')]].map(([key,l])=>`<button data-act="segment:${key}" class="${key===segment?'on':''}" aria-pressed="${key===segment}">${l}</button>`).join('')}</div></div>
  <div class="canvas"><div class="map">
  <div><div class="branchlabel">${T("注文データ")}<small>orders</small></div>${f.orders.map(x=>node(x,'order')).join('')}</div>
  <div class="wires" aria-hidden="true"><svg viewBox="0 0 280 174" preserveAspectRatio="none">
  ${segment!=='actual'?draw(r.expected,true):''}${segment!=='expected'?draw(r.actual,false):''}</svg>
  ${bad&&segment!=='expected'&&cross?`<div class="xpoint">${I('close')}</div>`:''}</div>
  <div><div class="branchlabel">${T("決済データ")}<small>payments</small></div>${f.payments.map(x=>node(x,'pay')).join('')}</div></div></div>
- <div class="spread foot"><div class="legend">${segment!=='actual'?`<span><i class="key expect"></i>${T("期待する対応")}</span>`:''}${segment!=='expected'?`<span><i class="key ${bad?'':'good'}"></i>${T("現行SQLの対応")}</span>`:''}</div>
- <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?T('基本例の件数・合計金額は一致'):T('件数または合計金額に差異')}<b>${r.actual.length}${T("件&ensp;")}${yen(charge)}</b></div></div></section>`
+ <div class="spread foot"><div class="legend">${segment!=='actual'?`<span><i class="key expect"></i>${T("期待する対応")}</span>`:''}${segment!=='expected'?`<span><i class="key ${bad?'':'good'}"></i>${r.example?displayedSQL()+L('の対応',' pairs'):T("現行SQLの対応")}</span>`:''}</div>
+ <div class="summary ${match?r.allMatch?'':'neutral':'bad'}">${I(match?r.allMatch?'check':'database':'alarm')}${match?T('基本例の件数・合計金額は一致'):T('件数または合計金額に差異')}<b>${r.actual.length}${T("件&ensp;")}${yen(charge)}</b></div></div>
+ ${r.example?exampleFinding():''}</section>`
+}
+
+function exampleFinding(){
+ const fixed=res.example==='revised'
+ const [id,store,pickup]=res.fixture.orders[0]
+ const expected=esc(res.expected.find(row=>row[0]===id)[1])
+ const actual=esc(res.actual.find(row=>row[0]===id)[1])
+ const finding=fixed?
+   L(`注文 ${esc(id)} の返金先は ${esc(store)}店の決済 ${actual} です。`,
+     `Order ${esc(id)} now points to ${actual}, the payment at store ${esc(store)}.`):
+   L(`注文 ${esc(id)} の返金先は ${expected}。<span>選ばれたのは ${actual}。</span>`,
+     `The refund for ${esc(id)} should go to ${expected}. The query picks ${actual}.`)
+ const reason=fixed?
+   L('照合に使う列を受取店舗から注文店舗に変更しました。','The query now matches by ordering store.')+
+     '<code>pickup_store → order_store</code>':
+   L(`受け取った ${esc(pickup)}店で照合したため、別の注文の決済が選ばれました。注文した ${esc(store)}店で試してみましょう。`,
+     `Matching by pickup store ${esc(pickup)} finds the other order’s payment. Try the ordering store, ${esc(store)}.`)
+ return `<div class="finding">
+   ${box(fixed?'check':'diff')}<div role="status"><h3>${finding}</h3><p>${reason}</p></div>
+   ${fixed?button('switch-example',L('修正前に戻す','Show original'),'restore'):
+     button('switch-example',L('修正案を試す','Try the fix'),'play','btn primary')}
+   <div id="exampleError" class="error" role="alert"></div>
+ </div>`
+}
+function exampleBoard(){
+ const fixed=res.example==='revised'
+ const total=res.actual.reduce((sum,row)=>sum+row[2],0).toLocaleString('ja-JP')
+ const number=esc(res.fixture.orders[0][3])
+ const headline=L(`${res.actual.length}件で${total}円。<span>${fixed?'返金先も一致しました。':'返金先は正しい？'}</span>`,
+   fixed?`Same ¥${total}. Both payments now match.`:`The total is ¥${total}. Which payment gets the refund?`)
+ M.innerHTML=`<div class="review" data-example="${res.example}">
+   <header class="reviewTitle">
+     <div class="spread">
+       <div class="inline">${I('branch')}${L('架空の注文','Sample orders')}<span>${fixed?L('修正後','After'):L('修正前','Before')}</span></div>
+       ${button('nav:sql',offline?T('SQL を貼り付け'):T('SQL を確認'),'code','quiet')}
+     </div>
+     <h1>${headline}</h1>
+     <p>${L(`A店とB店に同じ注文番号 <b>${number}</b> があります。返金には、注文を受けた店の決済を使います。`,
+       `Stores A and B both have order number <b>${number}</b>. Refunds must use the payment from the store that took the order.`)}</p>
+   </header>
+   ${diagram()}
+   ${overall(res)}
+   <div class="spread reviewNext">
+     <div class="actions">${button('rules',T('条件を確認'),'edit','quiet')}${button('save',T('テストを保存'),'save','quiet')}</div>
+     ${offline?button('handoff',T('GitHub Copilot に渡す'),'right'):button('rerun',T('再検証'),'play')}
+   </div>
+   ${cases()}
+   <div class="spread bottom-note"><span>${L('架空データと見本 SQL を使った比較です。実際の返金やファイルの書き換えは行いません。',
+   'This example uses synthetic records and sample SQL. No refunds are issued or project files changed.')}</span>${button('question',T('質問を書き出す'),'save','quiet')}</div>
+ </div>`
 }
 
 const pointValue=(field,value)=>field==='minutes'?value.toLocaleString('ja-JP')+T('分'):yen(value)
@@ -225,14 +341,16 @@ function probeSummary(p){
 function overall(r){
  const failures=r.probes.filter(p=>!p.diff.ok),count=failures.length+Number(!r.diff.ok)
  const total=1+r.probes.length
- const label=count?L(`全${total}例中${count}例に差異`,`${count} of ${total} differed`):L(`全${total}例で一致`,`All ${total} matched`)
- const detail=!r.diff.ok?T('基本例の期待値とSQLの結果が異なります。'):failures.length?
+ const held=opts.mode==='unconfirmed'
+ const label=held?L('条件を保留中','Rule on hold'):count?L(`全${total}例中${count}例に差異`,`${count} of ${total} differed`):L(`全${total}例で一致`,`All ${total} matched`)
+ const detail=r.example?L(`基本例と、番号や金額を変えた追加${r.probes.length}例の結果です。`,`The base case plus ${r.probes.length} variations on order numbers and amounts.`):!r.diff.ok?T('基本例の期待値とSQLの結果が異なります。'):failures.length?
   T('追加検証で差異　')+probeSummary(failures[0]):T('今回の架空データで比較しました。')
  const skipped=(r.skipped?.length?T('　制約により未検証　')+r.skipped.map(k=>probeNames[k]).join(T('、')):'')+
   (r.analysis?.truncated?T('　5件目以降の比較条件は境界例の生成対象外です。'):'')+
   (r.analysis?.partial?L('　一部の式は境界値を自動検出できません。','  Some expressions could not be analyzed.'):'')
- return `<div class="overall ${count?'failed':skipped?'partial':'matched'}">
- <div role="status">${I(count?'alarm':skipped?'clock':'check')}<strong>${label}</strong><span>${esc(detail+skipped)}</span></div>
+ const info=held?L(`仮の条件で${total}例を比較しました。${count?count+'例に差があります。':'差はありません。'}`,`${count} of ${total} differed under the provisional rule. Confirm the rule first.`):detail
+ return `<div class="overall ${held?'partial':count?'failed':skipped?'partial':'matched'}">
+ <div role="status">${I(held?'clock':count?'alarm':skipped?'clock':'check')}<strong>${label}</strong><span>${esc(info+skipped)}</span></div>
  ${r.probes.length?button('probes',T('追加例を見る'),'arrow','quiet'):''}</div>`
 }
 function probeDetails(r){
@@ -260,14 +378,15 @@ function cases(){
    return `<tr><td><b>${who}</b></td><td>${format(expected)}</td><td class="${good?'':'em'}">${format(actual)}</td><td>${good?badge(T('一致'),'green','check'):badge(!actual?T('欠落'):!expected?T('余分'):T('差異あり'),'red','alarm')}</td></tr>`
  })
  return `<section class="panel"><div class="bar"><h2>${T("基本例の検証結果")}</h2><div class="actions">${button('inputs',T('入力データ'),'database','quiet')}${button('filter',tab==='all'?T('差異のみ表示'):T('すべて表示'),'list','btn mini')}</div></div>
- ${body.length?table([isOrder()?T('対象'):T('キャンセル時点'),T('期待値'),T('現行SQL'),T('比較')],body):r.allMatch?`<div class="empty">${T("差異はありません")}</div>`:''}
+ ${body.length?table([isOrder()?T('対象'):T('キャンセル時点'),T('期待値'),displayedSQL(),T('比較')],body):r.allMatch?`<div class="empty">${T("差異はありません")}</div>`:''}
  ${r.probes.some(p=>!p.diff.ok)?`<div class="body"><h3>${T("差異が出た追加例")}</h3>${probeDetails({probes:r.probes.filter(p=>!p.diff.ok)})}</div>`:''}
  </section>`
 }
 function board(){
  const r=res
+ if(r.example)return exampleBoard()
  M.innerHTML=`<div class="hgroup"><div><div class="heading"><h1>${title(opts)}</h1>${badge(picked?T('条件を選択済み'):T('要確認'),picked?'blue':'warn',picked?'check':'clock')}</div>
- <div class="meta">${I('database')}SQLite<span class="slash">/</span>${esc(sqlOverride==null?(offline?T('見本SQL'):cfg.targets[opts.kind].split('/').pop()):T('入力SQL'))}<span class="slash">/</span>${I('clock')}${T("最終実行")} ${r.when}</div></div>
+ <div class="meta">${I('database')}SQLite<span class="slash">/</span>${esc(!offline&&!sqlOverride?cfg.targets[opts.kind].split('/').pop():T(sqlSource()))}<span class="slash">/</span>${I('clock')}${T("最終実行")} ${r.when}</div></div>
  <div class="actions">${button('nav:sql',offline?T('SQL を貼り付け'):T('SQL を確認'),'code') }${offline?button('handoff',T('GitHub Copilot に渡す'),'right','btn primary'):button('rerun',T('再検証'),'play','btn primary')}</div></div>
  ${r.diff?overall(r):''}
  <section class="meeting">${box('note')}<div class="text"><div class="kicker">${picked?T('選択した条件'):T('確認前の条件')}　·　${sources[opts.source]}${selectedNote?T('　')+esc(L(selectedNote+'行目','Line '+selectedNote)):''}</div><p>${esc(describe(opts))}</p></div>
@@ -275,7 +394,7 @@ function board(){
  ${boundaryPanel(r)}
  ${r.message?`<div class="panel status"><h3>${stateNames[r.state]||T('未検証')}</h3><p>${esc(localMessage(r.message))}</p></div>`:
  `${isOrder()?diagram():''}${cases()}`}
- <div class="spread bottom-note"><span>${r.state==='same'?T('この制約は保留として保存できます。'):r.message?T('実行できる条件に変更してください。'):offline?(sqlOverride==null?T('見本SQLでの比較です。実際のSQLは「SQL を貼り付け」から確認できます。'):T('貼り付けたSQLを架空データで検証しました。')):T('架空データでの比較です。共有テストの仮承認は端末で行います。')}</span><div class="actions">${r.question?button('question',T('質問を書き出す'),'save','quiet')+button('save',r.state==='same'?T('制約を保存'):T('テストを保存'),'save'):button('rules',T('条件を見直す'),'edit')}</div></div>`
+ <div class="spread bottom-note"><span>${r.state==='same'?T('この制約は保留として保存できます。'):r.message?T('実行できる条件に変更してください。'):offline?(!enteredSQL()?T('見本SQLでの比較です。実際のSQLは「SQL を貼り付け」から確認できます。'):T('貼り付けたSQLを架空データで検証しました。')):T('架空データでの比較です。共有テストの仮承認は端末で行います。')}</span><div class="actions">${r.question?button('question',T('質問を書き出す'),'save','quiet')+button('save',r.state==='same'?T('制約を保存'):T('テストを保存'),'save'):button('rules',T('条件を見直す'),'edit')}</div></div>`
 }
 
 function importMeeting(){
@@ -295,6 +414,9 @@ function importMeeting(){
 async function extract(){
  const text=$('#notes').value.trim(),source=$('#source').value
  const form=$('#notes')
+ if(/RT(?:BEGIN|END)-|(?:MEETING|CHAT|MAIL|DOC)\s*\|\s*(?:RULE|OPEN|DROP|NONE|NA)\s*\|/i.test(text.normalize('NFKC').replace(/[*`_]/g,''))){
+  throw Error(L('自動取得用の回答です。この欄では扱えません。「M365 自動取得」で今回の目印付き回答を貼り付けてください。','This is a marked reply. Use M365 replies in the portable app and paste the full answer for the current request.'))
+ }
  const data=await api('meeting',{text,source})
  if(!form.isConnected)return
  const detail={rejected:T('却下・撤回'),pending:T('未決・要確認'),exception:T('否定・例外'),unsupported:T('期限や料率を特定できない条件')}
@@ -317,7 +439,7 @@ async function extract(){
     <small>${esc(o.line?o.line+T('行目　'):'')}${!cfg.targets[o.kind]?T('SQL未登録'):o.conflict?T('同じ会議に異なる条件があります'):old?T('保存済みルールと異なります'):T('未承認の候補')}</small></span></label>`
  }).join('')}`,button('import',T('戻る'))+button('choose',T('条件を確認'),'right','btn primary'))
 }
-function rules(o=opts){
+function rules(o=opts,fromInbox=false){
  const order=o.kind==='orders'
  const choices=order?[['order',T('注文店舗'),T('どこで受け取っても、注文を受けた店舗を使う')],['pickup',T('受取店舗'),T('商品を受け取った店舗を使う')]]:
  [['inclusive',T('境界を含めて無料'),T('ちょうど期限にあたる時刻は無料')],['exclusive',T('境界を含めない'),T('ちょうど期限にあたる時刻から有料')]]
@@ -330,8 +452,8 @@ function rules(o=opts){
  <div class="cols">${[0,1].map(i=>`<div><label class="field" for="pair${i}">${T("注文 O")}${i+1}</label><select id="pair${i}">${['0','1','2'].map(v=>`<option value="${v}" ${o.pairs?.[i]===v?'selected':''}>${v==='0'?T('対応なし'):T('決済 P')+v}</option>`).join('')}</select></div>`).join('')}</div></details>`:
  `<div class="cols"><div><label class="field" for="hrs">${T("予約までの時間")}</label><input type="number" id="hrs" min="1" max="720" value="${Number(o.hours)}"></div><div><label class="field" for="fee">${T("期限を過ぎた場合の料率（%）")}</label><input type="number" id="fee" min="1" max="100" value="${Number(o.fee)}"></div></div>`}
  <div class="info">${T("条件を選んで架空データで比較します。会議で決まっていない場合は保留してください。")}
- ${activeIndex>=0&&sqlOverride!=null?`<br>${T("この会議を開くと、前の入力SQLを外し、")}`+(offline?T('見本SQL'):T('登録済みのSQL'))+T('に戻します。'):''}</div>`,
- button('hold',T('保留'))+button('apply',T('この条件で比較'),'play','btn primary'))
+ ${activeIndex>=0&&sqlOverride!=null?`<br>${enteredSQL()?T("この会議を開くと、前の入力SQLを外し、"):L('この会議を開くと、SQL 案を外し、','Applying this meeting clears the suggestion and restores the ')}`+(offline?T('見本SQL'):T('登録済みのSQL'))+T('に戻します。'):''}</div>`,
+ (fromInbox?button('close',L('一覧に戻る','Back to replies')):button('hold',T('保留')))+button('apply',T('この条件で比較'),'play','btn primary'))
  D.ruleOptions={...o}
 }
 async function choose(hold){
@@ -351,6 +473,7 @@ async function choose(hold){
  else if(opt.kind==='cancel')opt.mode='any'
  opt.origin='human'
  if(activeIndex>=0||opts.kind!==opt.kind)sqlOverride=null
+ if(offline&&view==='inbox')inbox.leave()
  opts=opt;view='board';picked=!hold&&opt.mode!=='unconfirmed'
  selectedNote=opt.line||''
  close();window.scrollTo(0,0);await run(false)
@@ -424,11 +547,11 @@ function listing(){
  M.innerHTML=`<div class="hgroup"><div><h1>${pages[view][1]}</h1><p class="meta">${tests?T('保存した条件で、現在のSQLファイルを再検証します。'):T('このタブで実行した直近50件。再読み込みすると消去されます。')}</p></div></div>
  <div class="panel">${list.map((item,i)=>`<div class="item">
  <div class="inline">${box(tests?'tests':'clock')}<div><b>${esc(tests?item.name:title(item.opts))}</b><small>${esc(describe(item.opts))}</small><small>${esc(item.time)} · ${esc(tests?item.target:localMessage(item.where))}</small></div></div>
- <div class="actions">${tests?badge(item.picked?T('下書き'):T('保留'),'warn'):item.ok&&(item.skipped?.length||item.partial)?badge(T('一部未検証'),'warn'):badge(item.msg?T('未検証'):item.ok?T('一致'):T('差異あり'),item.msg?'':item.ok?'green':'red')}
+ <div class="actions">${tests?badge(item.picked?T('下書き'):T('保留'),'warn'):item.opts.mode==='unconfirmed'?badge(T('保留'),'warn'):item.ok&&(item.skipped?.length||item.partial)?badge(T('一部未検証'),'warn'):badge(item.msg?T('未検証'):item.ok?T('一致'):T('差異あり'),item.msg?'':item.ok?'green':'red')}
  ${tests?button('load:'+i,T('再検証'),'play','btn mini')+square('delete:'+i,'trash',T('テストを削除')):button('detail:'+i,T('詳細'),'arrow','btn mini')}</div></div>`).join('')||`<div class="empty">${box('tests')}<b>${T("まだテストがありません")}</b>${button('nav:board',T('検証ボードへ'),'board')}</div>`}</div>`
 }
 function editor(){
- const s=sqlOverride??res.sql??cfg.sql[opts.kind]??''
+ const s=sqlOverride?.text??res.sql??cfg.sql[opts.kind]??''
  if(offline)return portableUI.editor(s)
  M.innerHTML=`<div class="hgroup"><div><h1>${T("SQL エディター")}</h1><div class="meta">${esc(cfg.targets[opts.kind])} · SQLite</div></div>${button('nav:board',T('検証ボードへ'),'board')}</div>
  <div class="panel"><div class="bar"><h2>${T("検証するSQL")}</h2>${button('reload-sql',T('ファイルを読み直す'),'restore','quiet')}</div><div class="body" style="padding-top:0">
@@ -437,12 +560,7 @@ function editor(){
  <section class="panel"><div class="bar"><h2>${T("選択した条件に沿うSQL案")}</h2></div><div class="body" style="padding-top:0"><p>${esc(describe(opts))}</p><pre id="suggest">${esc(res.suggested||(opts.pairs?T('手動で組を指定した場合、SQL案の生成は行いません。'):T('比較条件を選び直してください。')))}</pre>
  ${res.suggested?`<div class="actions">${button('use',T('エディターに反映'),'edit')}${button('copy-sql',T('コピー'),'copy')}</div>`:''}</div></section>`
  const input=$('#editor')
- input.oninput=()=>{
-  ++runId
-  sqlOverride=input.value
-  res={state:'unknown',when:'—',message:'未検証です。編集中の SQL を再検証してください。',suggested:res.suggested}
-  $('#sqlError').textContent=''
- }
+ input.oninput=()=>editSQL()
  if(res.message)$('#sqlError').textContent=localMessage(res.message)
 }
 function comparisonPrompt(share=false){
@@ -476,16 +594,46 @@ function copilot(){
  if($('#sharePoints'))$('#sharePoints').onchange=e=>$('#comparisonPrompt').textContent=comparisonPrompt(e.target.checked)
 }
 
+function help(){
+ document.body.classList.remove('open')
+ const goals=[
+  ['board',res.example?L('返金先の取り違えを見つける','Spot a swapped payment'):L('差が出た例を調べる','See which cases differ'),
+   res.example?L('同じ2件の注文で、修正前後の結果を比べます。','Compare the same two orders before and after the fix.'):
+   L('検証ボードで条件と結果を確認します。','Review the rule and results on the board.')],
+  ['sql',L('自分の変更を試す','Test your change'),L('見本の表に合わせた SQLite の SELECT を1文使います。','Use one SQLite SELECT that matches the example tables.')],
+  ['lab',L('送料の境目や会員特典を試す','Check fees and member benefits'),L('カスタムルールで金額や期待する結果を指定します。','Set a threshold or enter the rows you expect.')],
+  ['tests',L('前に見つけたミスを再確認する','Check for a regression'),offline?
+   L('保存した JSON を開き、修正後の SQL を同じ例で試します。','Open a saved JSON test and try the revised query.'):
+   L('保存した条件で対象ファイルを読み直します。','Rerun a saved test against the current project file.')],
+  ['copilot',L('Copilot の提案を確かめる','Review a Copilot suggestion'),offline?
+   L('会議の条件を確認し、提案された SQL を試す手順を見ます。','See how to check a decision and test the proposed query.'):
+   L('GitHub Copilot 用の設定例と検証手順を確認します。','See setup and review instructions for GitHub Copilot.')]
+ ]
+ const links=goals.map(([key,label,note])=>`<button class="item" data-act="guide:${key}"><span class="inline">${box(pages[key][0])}<span>${label}<small>${note}</small></span></span>${I('arrow')}</button>`).join('')
+ const project=offline?'':`<details><summary>${T("プロジェクトの切り替え")}</summary><p>${T("自分のSQLで使う場合はサーバー起動時に指定します。")}</p><pre>python -m ruletrace serve --sql path/to/query.sql</pre><p>${T("条件をブラウザーに保存できます。共有する場合はJSONの下書きを端末で仮承認し、レビューします。")}</p></details>`
+ modal(T('RuleTrace の使い方'),`<div class="goals">${links}</div>${project}`)
+}
 async function action(act){
  const [cmd,n,arg]=act.split(':')
  if(cmd==='lang')return toggleLanguage()
+ if(cmd==='switch-example')return switchExample()
+ if(cmd==='help')return help()
+ if(cmd==='guide'){close();return action('nav:'+n)}
  if(cmd==='lab')return lab.act(n,arg)
+ if(cmd==='inbox'&&offline&&view==='inbox')return inbox.act(n,arg)
+ if(cmd==='open-inbox'&&offline){
+  if($('#notes')?.value.trim())throw Error(L('入力中のメモがあります。必要な内容を残してから入力欄を空にしてください。','Keep any notes you need and clear the field before switching.'))
+  close();return action('nav:inbox')
+ }
  if(cmd==='kit'&&offline)return companyKit.act(n,arg)
  if(offline&&portableUI.actions[cmd])return portableUI.actions[cmd](n)
  if(cmd==='close')return close()
  if(cmd==='probes')return modal(T('追加検証の結果'),`<p>${T("選んだ条件を使い、別の架空データで同じSQLを試しました。")}</p>${probeDetails(res)}`,button('close',T('閉じる')))
  if(cmd==='menu')return document.body.classList.toggle('open')
- if(cmd==='nav'){document.body.classList.remove('open');view=n;render();window.scrollTo(0,0);return}
+ if(cmd==='nav'){
+  if(offline&&view==='inbox'&&n!=='inbox')inbox.leave()
+  document.body.classList.remove('open');view=n;render();window.scrollTo(0,0);return
+ }
  if(cmd==='segment'){segment=n;board();return}
  if(cmd==='filter'){tab=tab==='all'?'bad':'all';board();return}
  if(cmd==='import'){activeIndex=-1;importMeeting();return}
@@ -539,10 +687,11 @@ async function action(act){
   <div class="info">${esc(localMessage(t.msg)||`${T("基本例　欠落 ")}${t.diff?.missing}${T(" 件　余分 ")}${t.diff?.extra}${T(" 件　重複 ")}${t.diff?.duplicates}${T(" 件　金額・料率差 ")}${t.diff?.amount}${T(" 件")}`)}</div>
   ${t.probes?probeDetails(t):''}${t.skipped?.length?`<p>${T("未検証")}　`+esc(t.skipped.map(k=>probeNames[k]).join(T('、')))+'</p>':''}<pre>${esc(t.sql)}</pre>`,button('close',T('閉じる')))
  }
- if(cmd==='use'){$('#editor').value=res.suggested;$('#editor').oninput();$('#editor').focus();return}
+ if(cmd==='use')return useSuggestion(res.suggested)
  if(cmd==='reload-sql'){sqlOverride=null;if(await run(false)&&res.message&&$('#sqlError'))$('#sqlError').textContent=localMessage(res.message);return}
  if(cmd==='exec'){
-  sqlOverride=$('#editor').value
+  // Re-running an untouched editor must not turn an example into user input.
+  if(!offline&&!sqlOverride)sqlOverride={text:$('#editor').value,sample:cfg.targets[opts.kind]===samplePath}
   if(!await run(false)||view!=='sql')return
   if(res.message){$('#sqlError').textContent=localMessage(res.message);return}
   view='board';render();window.scrollTo(0,0);return
@@ -550,13 +699,6 @@ async function action(act){
  if(cmd.startsWith('copy-')){
   await navigator.clipboard.writeText(cmd==='copy-config'?$('#config').textContent:cmd==='copy-sql'?res.suggested:$('#comparisonPrompt').textContent)
   toast(T('コピーしました'));return
- }
- if(cmd==='help'){
-  document.body.classList.remove('open')
-  return modal(T('RuleTrace の使い方'),`<div class="rows"><h3>${T("1　会議の決定事項を選ぶ")}</h3><p>${T("「会議を取り込む」で要約を入力します。日本語と英語の記述から規則の候補を抽出します。サンプルデータでもすぐに試せます。")}</p>
-  <h3>${T("2　現行SQLと期待値を比較")}</h3><p>${T("青い破線は候補のルール、赤い実線は異なる対応です。条件を確認し、SQL エディターで別案を試してください。選んだ条件が正しいかは人が判断します。")}</p>
-  <h3>${T("3　テストを保存")}</h3><p>${T("条件をブラウザーに保存できます。共有する場合はJSONの下書きを端末で仮承認し、レビューします。")}</p>
-  <h3>${T("プロジェクトの切り替え")}</h3><p>${T("自分のSQLで使う場合はサーバー起動時に指定します。")}</p><pre>python -m ruletrace serve --sql path/to/query.sql</pre></div>`,button('close',T('閉じる')))
  }
 }
 document.addEventListener('click',async e=>{
@@ -578,6 +720,7 @@ async function boot(){
  }catch{toast(T('保存した条件を読み込めません。ブラウザーの保存設定を確認してください。'))}
  const kind=Object.keys(cfg.targets)[0]
  opts={kind,rule:kind==='orders'?'order':'inclusive',mode:'any',source:cfg.targets[kind].startsWith('ruletrace/samples/')?'sample':'manual',hours:24,fee:50}
- await run(false)
+ if(offline&&inbox.app)view='inbox'
+ await run(false,true)
 }
 boot().catch(e=>{M.innerHTML=`<div class="error">${esc(localMessage(e.message))}</div>`})

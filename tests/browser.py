@@ -9,6 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from ruletrace.server import build
 from ruletrace.cases import stamp
+from review import review_example
 
 def verify_ui(browser,url):
     pg=browser.new_page(viewport={"width":1440,"height":990},accept_downloads=True)
@@ -23,6 +24,7 @@ def verify_ui(browser,url):
         expect(pg.locator('body')).to_contain_text(text)
     pg.goto(url)
     has('2件の差異')
+    review_example(pg, portable=False)
     pg.screenshot(path='output/board.png',animations='disabled')
     click("segment:actual")
     assert pg.locator('.wires > svg > path').count()==2
@@ -191,6 +193,86 @@ def verify_ui(browser,url):
     assert not unexpected,unexpected
     pg.close()
 
+def verify_pending_example(browser, url):
+    with browser.new_context() as ctx:
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+        def click(action):
+            page.locator(f'button[data-act="{action}"]:visible').first.click()
+
+        def pause_next_inspection():
+            page.evaluate("""() => {
+              const originalFetch = window.fetch
+              window.fetch = async (...args) => {
+                const response = await originalFetch(...args)
+                if (args[0] === '/api/inspect') {
+                  window.fetch = originalFetch
+                  await new Promise(done => {
+                    window.resumeCheck = done
+                    document.documentElement.dataset.inspection = 'waiting'
+                  })
+                }
+                return response
+              }
+            }""")
+
+        page.goto(url)
+        toggle = page.locator('[data-act="switch-example"]')
+        expect(toggle).to_be_visible()
+        # A failed trial must leave the original comparison available for a retry.
+        page.route("**/api/inspect", lambda route: route.fulfill(
+            json={"state":"unknown", "message":"Example temporarily unavailable"}), times=1)
+        click("switch-example")
+        expect(page.locator("#exampleError")).to_contain_text("Example temporarily unavailable")
+        expect(page.locator(".overall.failed")).to_contain_text("全7例中6例に差異")
+        expect(toggle).to_be_enabled()
+        click("switch-example")
+        expect(page.locator(".review")).to_have_attribute("data-example","revised")
+        pause_next_inspection()
+        click("switch-example")
+        expect(page.locator("html")).to_have_attribute("data-inspection","waiting")
+        click("nav:sql")
+        page.fill("#editor","SELECT 'draft'")
+        page.evaluate("window.resumeCheck()")
+        expect(page.locator("#editor")).to_have_value("SELECT 'draft'")
+        click("nav:board")
+        expect(toggle).to_have_count(0)
+        expect(page.locator(".overall")).to_have_count(0)
+        page.reload()
+        expect(toggle).to_be_visible()
+        pause_next_inspection()
+        click("import")
+        page.fill("#notes","予約の48時間前まで無料、以降25%。")
+        click("parse")
+        click("choose")
+        click("apply")
+        expect(page.locator("html")).to_have_attribute("data-inspection","waiting")
+        expect(toggle).to_have_count(0)
+        expect(page.locator(".loading")).to_be_visible()
+        page.evaluate("window.resumeCheck()")
+        expect(page.locator("h1")).to_have_text("キャンセル料の判定")
+        expect(page.locator(".meeting")).to_contain_text("48時間")
+        expect(page.locator("#main")).not_to_contain_text("返金先")
+        page.reload()
+        expect(toggle).to_be_visible()
+        click("nav:sql")
+        page.fill("#editor","SELECT 'old draft'")
+        pause_next_inspection()
+        click("reload-sql")
+        expect(page.locator("html")).to_have_attribute("data-inspection","waiting")
+        expect(page.locator(".loading")).to_be_visible()
+        expect(page.locator("#editor")).to_have_count(0)
+        expect(page.locator('[data-act="exec"]')).to_have_count(0)
+        page.evaluate("window.resumeCheck()")
+        expect(page.locator("#editor")).to_have_value(
+            (ROOT/"ruletrace/samples/orders.sql").read_text("utf-8"))
+        expect(page.locator('[data-act="exec"]')).to_be_enabled()
+        assert not errors, errors
+
+
 def verify_concurrent_drafts(browser, url):
     with browser.new_context() as ctx:
         errors=[]
@@ -287,6 +369,7 @@ if __name__=="__main__":
         b=pw.chromium.launch()
         try:
             verify_ui(b,"http://"+app.address)
+            verify_pending_example(b,"http://"+app.address)
             verify_concurrent_drafts(b,"http://"+app.address)
             print("Chromium UI checks passed")
         finally:

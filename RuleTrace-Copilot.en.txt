@@ -1,10 +1,29 @@
 RuleTrace quick start
 
+From the M365 Copilot app to GitHub Copilot
+1  Open RuleTrace.html in Edge or Chrome. Choose EN, M365 replies, Run rehearsal.
+   See a fictional meeting, chat, email and document without using an account.
+2  Clear, enter a topic and select the sources for the last 7, 30 or 90 days.
+   Choose Copy and wait for reply. Paste, review and send in the M365 Copilot app.
+3  Copy the entire response block with its markers and return. The HTML version
+   reads clipboard text once. You can choose Manual receipt and paste instead.
+   The separate Windows preview can read a matching reply while the supported
+   app is in front. You can cancel at any time. Waiting ends after five minutes.
+4  Verify the sources. Select shareable summaries and choose Review brief.
+   Remove private details and embedded instructions. Review the text and copy it.
+   Paste and send it in your project in GitHub Copilot Desktop App.
+   RuleTrace cannot authenticate the reply. Follow your workplace policies.
+
 Open RuleTrace.html in Edge or Chrome and select EN. This file works offline.
+Two orders total ¥8,000, but the query matches both to the wrong payment.
+Select Try the fix to match by ordering store and rerun all seven cases.
+Choose Show original to compare again. No Copilot account or real records are needed.
+For your own change, select Review rule, choose how to match payments and use Paste SQL.
+
 Use only synthetic examples and information your organization allows you to share.
 For a rehearsal using only a fictional booking, open Workplace check.
 
-From a meeting to an executable test
+From a meeting to an executable test using the manual workflow
 
 1  Select Import from M365. Review the prompt and copy it into M365 Copilot.
 2  Paste the reply. Select Find decisions and review the source, exceptions and cutoff.

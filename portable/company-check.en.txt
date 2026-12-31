@@ -1,12 +1,33 @@
 RuleTrace workplace check
 
-Use this fictional example to check whether you can manually transfer replies between
+Use this fictional example to check whether you can transfer replies between
 M365 Copilot, GitHub Copilot Desktop App and RuleTrace on an approved work computer.
 Opening the kit does not sign in, change settings or send a prompt.
 
 Before starting
 Use an approved method to obtain and extract the files. Keep real meetings, customer
 data and work files out of the exercise. If a step is restricted, leave it unchecked.
+
+Optional app reply check for v0.5.0-preview
+This exercise is independent of steps 1–4. It is excluded from the JSON report.
+1  Open RuleTrace.html. Choose EN, M365 replies, Run rehearsal. Clear, select
+   the receipt method, then Copy practice request and wait. No topic is needed.
+2  In a new M365 Copilot work chat, paste the prompt. Verify that it uses only
+   fictional notes without searching, then send it yourself.
+3  For HTML, copy the whole response block with both markers. Return for one
+   clipboard read. For the separate Windows x64 preview, choose Read the app
+   reply automatically. Keep the app in front until it finishes and return
+   without copying the answer. Respect your organization's restrictions.
+4  Only the meeting's 48-hour cutoff with a 25% fee should be selectable.
+   Look for the open chat question, withdrawn 24-hour email proposal and
+   unavailable document. Select the meeting. Review brief should contain
+   neither the withdrawn option nor the markers. Close and clear the reply.
+   No need to send anything to GitHub Copilot for this check.
+5  Start another practice request, cancel receipt and switch away and back.
+   No answer should appear automatically. Clear when done. Waiting expires
+   after five minutes. Earlier replies cannot be reused for a new request.
+   Record PASS, FAIL or NOT_RUN separately for HTML, Windows and manual paste.
+   Keep identifiers, markers and replies out of the record.
 
 1  Rehearse locally
 Open RuleTrace.html in Edge or Chrome. Select EN, then Workplace check.

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from review import review_example
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "tests"
@@ -324,6 +325,7 @@ def run(pw, browser):
         """)
         p.goto((ROOT / "RuleTrace.html").as_uri())
         expect(p.locator(".canvas")).to_be_visible()
+        review_example(p, portable=True)
         vectors(p)
         custom_flow(p)
         kit_flow(p)

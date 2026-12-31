@@ -1,4 +1,4 @@
-// UI for an isolated local file. Do not read the clipboard, auto-submit or persist inputs.
+// Standard paste workflow. Only inbox.js can read once on an explicit request.
 const portableUI=(()=>{
   const kindLabel=()=>isOrder()?T('注文と決済'):T('キャンセル判定')
   const m365=()=>L(cfg.prompt,englishPrompt)
@@ -13,12 +13,13 @@ const portableUI=(()=>{
     }
     const draft=!picked||o.mode==='unconfirmed'
     const request=draft?T('この条件は未確定です。確認が必要な点を1つ挙げ、仮の比較用SQLを提示してください。'):
-      sqlOverride==null?T('作業中のコードで該当箇所を調べ、現行の挙動を下記の架空表で再現するSQLを提示してください。対象が不明なら確認してください。'):
+      !enteredSQL()?T('作業中のコードで該当箇所を調べ、現行の挙動を下記の架空表で再現するSQLを提示してください。対象が不明なら確認してください。'):
       !res.diff?T('作業中のコードを確認し、下記の条件を検証できる SQL 案を提示してください。'):
       res.allMatch?T('下記の条件の回帰テスト案と、追加で確認すべき例を1件提示してください。'):
       T('作業中の該当コードが次の条件を満たすか調べ、修正案を提示してください。')
     const conditions=order&&o.pairs?describe(o)+T('。追加例では')+describe({...o,pairs:null}):describe(o)
-    const context=sqlOverride==null?T('見本SQLの比較です。実際のコードに不具合があるかは未確認です。'):
+    const context=sqlOverride?.generated?L(sqlOverride.generated==='review'?'見本SQLの修正案です。実際のコードは未検証です。':'条件から作ったSQL案です。実際のコードは未検証です。','This is suggested SQL. The project code has not been checked.'):
+      sqlOverride==null?T('見本SQLの比較です。実際のコードに不具合があるかは未確認です。'):
       !res.diff?T('貼り付けたSQLは未検証です。'):res.allMatch?T('貼り付けたSQLは架空例で一致しました。'):T('貼り付けたSQLは架空例と一致しませんでした。')
     const facts=portableEngine.casesFor(o).map(({key,fixture,expected},i)=>{
       const d=i===0?res.diff:res.probes?.[i-1]?.diff
@@ -62,7 +63,8 @@ const portableUI=(()=>{
     }
   }
   function meetingIntro(){
-    return `<div class="quick"><div class="spread"><strong>${T("1　M365 Copilot に依頼")}</strong>${button('m365',T('依頼文をコピー'),'copy','btn mini')}</div>
+    return `<div class="spread openInbox"><b>${L('会議・チャット・メール・文書','Meetings, chats, email and files')}</b>${button('open-inbox',L('自動取得を開く','Get a reply'),'inbox','btn mini')}</div>
+    <div class="quick"><div class="spread"><strong>${T("1　M365 Copilot に依頼")}</strong>${button('m365',T('依頼文をコピー'),'copy','btn mini')}</div>
       <p>${T("会議を開いて依頼文を貼り付けます。要約があれば、下の入力欄から始められます。")}</p>
       <details><summary>${T("依頼文を見る")}</summary><textarea id="mDraft" readonly rows="6">${esc(m365())}</textarea></details>
       <span id="copyStatus" role="status"></span></div>
@@ -98,12 +100,7 @@ const portableUI=(()=>{
     <pre id="suggest">${esc(portableEngine.suggested(opts)||T('組を手動で指定しているため、SQL案は生成しません。'))}</pre>
     ${!opts.pairs?`<div class="actions">${button('use',T('エディターに反映'),'edit')}${button('copy-sql',T('コピー'),'copy')}</div>`:''}</div></section>`
     const editor=$('#editor')
-    editor.oninput=()=>{
-      ++runId
-      sqlOverride=editor.value
-      res={state:'unknown',when:'—',message:'未検証です。編集中の SQL を再検証してください。'}
-      $('#sqlError').textContent=''
-    }
+    editor.oninput=()=>editSQL()
     $('#sqlFile').onchange=async e=>{
       const f=e.target.files[0]
       if(!f)return
@@ -113,7 +110,7 @@ const portableUI=(()=>{
         if(editor.isConnected){editor.value=value;editor.oninput()}
       }catch{toast(T('ファイルを読み取れません。'))}
     }
-    if(sqlOverride==null)$('#editor').addEventListener('focus',e=>e.target.select(),{once:true})
+    if(!enteredSQL())$('#editor').addEventListener('focus',e=>e.target.select(),{once:true})
     if(res.message)$('#sqlError').textContent=localMessage(res.message)
   }
   function save(pin=false){
@@ -121,7 +118,7 @@ const portableUI=(()=>{
       <label class="field" for="testName">${T("テスト名（個人情報は含めないでください）")}</label>
       <input id="testName" maxlength="64" value="${esc(title(opts))}">
       ${pointChoice(pin)}
-      ${sqlOverride!=null&&res.sql?.length&&res.sql.length<=6000?`<label class="option"><input type="checkbox" id="storeSql"><span><b>${T("入力したSQLをファイルに含める")}</b><small>${T("業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。")}</small></span></label>`:''}
+      ${sqlOverride!=null&&res.sql?.length&&res.sql.length<=6000?`<label class="option"><input type="checkbox" id="storeSql"><span><b>${enteredSQL()?T("入力したSQLをファイルに含める"):L('SQL 案をファイルに含める','Include the suggested SQL in the file')}</b><small>${T("業務コードが含まれる場合は保存先にご注意ください。SQLを含めない場合は再入力が必要です。")}</small></span></label>`:''}
       <div class="info">${T("条件を JSON ファイルとしてダウンロードします。会議原文は含めません。後で「テスト一覧」から読み込めます。")}</div>`,
       button('close',T('キャンセル'))+button('persist',T('JSON を保存'),'save','btn primary'))
   }
@@ -132,7 +129,18 @@ const portableUI=(()=>{
     const o=portableEngine.options(record.options)
     if(!!o.points!==(record.format==='ruletrace-offline-2'))throw Error(T('境界例の保存形式を確認してください。'))
     const clean={format:record.format,name:record.name,options:o,input:record.input,selected:record.selected===true&&o.mode!=='unconfirmed'&&o.mode!=='same'}
-    if(record.input==='included')clean.sql=record.sql
+    if(record.input==='included'){
+      clean.sql=record.sql
+      // An imported label alone never makes a query a built-in suggestion.
+      const g=record.generated
+      if(g==='review'&&o.kind==='orders'&&record.sql===portableEngine.suggested({kind:'orders',rule:'order'})){
+        clean.generated='review'
+      }else if(g&&typeof g==='object'&&!Array.isArray(g)){
+        const parameters=o.kind==='orders'?{rule:g.rule}:{rule:g.rule,hours:g.hours,fee:g.fee}
+        const original=portableEngine.options({kind:o.kind,...parameters})
+        if(record.sql===portableEngine.suggested(original))clean.generated=parameters
+      }
+    }
     return clean
   }
   async function persist(){
@@ -140,7 +148,7 @@ const portableUI=(()=>{
     if(!name)throw Error(T('名前を入力してください。'))
     const input=sqlOverride==null?'sample':$('#storeSql')?.checked?'included':'paste'
     const selected=saveOptions()
-    const record=checked({format:selected.points?'ruletrace-offline-2':'ruletrace-offline-1',name,options:selected,input,selected:picked,sql:res.sql})
+    const record=checked({format:selected.points?'ruletrace-offline-2':'ruletrace-offline-1',name,options:selected,input,selected:picked,sql:res.sql,generated:sqlOverride?.generated})
     saved.unshift(record)
     close();nav()
     download(opts.kind+'.ruletrace.json',JSON.stringify(record,null,2)+'\n')
@@ -180,7 +188,7 @@ const portableUI=(()=>{
     if(r.input==='sample'){sqlOverride=null;view='board';return run(false)}
     ++runId
     M.inert=false
-    sqlOverride=r.sql||''
+    sqlOverride={text:r.sql||'',generated:r.generated}
     res={state:'unknown',when:clock(),message:'未検証です。SQL を確認して再検証してください。'}
     view='sql';render()
   }
@@ -189,14 +197,13 @@ const portableUI=(()=>{
     'handoff':handoff,'ghcopy':()=>copy($('#ghDraft').value,$('#ghDraft')),
     'open-editor':()=>{close();view='sql';render();window.scrollTo(0,0);$('#editor').select()},
     'copy-sql':()=>copy(portableEngine.suggested(opts)),
-    'use':()=>{const e=$('#editor');e.value=portableEngine.suggested(opts);e.oninput();e.focus()},
+    'use':()=>useSuggestion(portableEngine.suggested(opts)),
     'sql-file':()=>$('#sqlFile').click(),
     'persist':persist,'open-record':()=>$('#jsonFile').click(),
     'restore':n=>saved[+n].format===lab.format?lab.present(saved[+n]):review(saved[+n]),'restore-go':restore,
     'export':n=>modal(T('テスト JSON'),`<p>${T("保存できない場合は、内容を確認して社内で許可された保存先へコピーしてください。")}</p><textarea readonly id="exported" rows="9">${esc(JSON.stringify(saved[+n],null,2))}</textarea><span id="copyStatus" role="status"></span>`,button('json-copy',T('コピー'),'copy')+button('json-save',T('再ダウンロード'),'save','btn primary')),
     'json-copy':()=>copy($('#exported').value,$('#exported')),
-    'json-save':()=>download('test.ruletrace.json',$('#exported').value+'\n'),
-    'help':()=>{document.body.classList.remove('open');view='copilot';render();window.scrollTo(0,0)}
+    'json-save':()=>download('test.ruletrace.json',$('#exported').value+'\n')
   }
   return {actions,meetingIntro,guide,editor,save,list}
 })()

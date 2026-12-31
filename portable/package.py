@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 
-from build import HERE, ROOT, OUT, VERSION, build
+from build import HERE, ROOT, OUT, BUILD_VERSION, build
 
 
 def pack(destination, contents):
@@ -24,8 +24,8 @@ def pack(destination, contents):
 
 def package(folder):
     folder.mkdir(parents=True, exist_ok=True)
-    portable = folder / f"RuleTrace-Portable-v{VERSION}.zip"
-    company = folder / f"RuleTrace-Company-Check-v{VERSION}.zip"
+    portable = folder / f"RuleTrace-Portable-v{BUILD_VERSION}.zip"
+    company = folder / f"RuleTrace-Company-Check-v{BUILD_VERSION}.zip"
     if portable.exists() or company.exists():
         raise FileExistsError("Choose a new output directory. Existing archives are preserved.")
     build()

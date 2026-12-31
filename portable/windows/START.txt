@@ -1,0 +1,43 @@
+RuleTrace | M365 Copilot アプリからの回答取得（Windows x64 プレビュー）
+
+1. 組織で許可されている場合に限り、ZIP を全部展開し、同じフォルダーにある
+   RuleTrace.exe を開きます。署名なしのプレビューです。管理者権限は不要です。
+   Windows の保護や社内ルールで起動できない場合は、設定を変えず RuleTrace.html を開きます。
+2. 「予行を実行」で架空の回答を確認します。ここではアプリやクリップボードを使いません。
+   「クリア」で戻り「練習依頼をコピーして受信待ち」を選びます。
+3. 職場アカウントの Windows 版 Microsoft 365 Copilot アプリに貼り付けます。
+   内容を確認してから自分で送信し、回答完了までアプリを手前に置きます。
+4. RuleTrace に戻ります。会議の48時間・25%だけが候補です。未決・撤回・参照不可の
+   資料を併記します。実際の回答が異なれば、原文と判断を確認してください。
+5. 実務ではテーマと期間、資料を選びます。出典を元のアプリで確認し、
+   共有できる要点だけを選択して「依頼文を確認」へ進みます。
+   依頼文には選択した要点が入ります。機密情報や不要な指示を削除してください。
+   コピー後、GitHub Copilot に送るかはご自身で判断します。
+
+受信は開始後最大5分、1回限りです。Windows UI Automation を使い、最前面の対応アプリで
+今回の開始・終了の目印を探します。アカウントや回答元の真正性は確認できません。
+別のアプリや以前の会話の一覧を取得せず、メッセージの送信や自動操作は行いません。
+WebView2 Runtime と .NET Framework 4.8 が使える Windows x64 が必要です。
+表示方法やポリシーにより取得できない場合は、社内で許可された範囲で「受信を中止」し、
+目印を含む回答を手動で貼り付けてください。アプリ版の実環境での動作は未確認です。
+「クリア」で回答を破棄できます。外部アプリ、クリップボード履歴やダウンロードは残ります。
+
+RuleTrace | Windows x64 preview for Microsoft 365 Copilot
+
+Extract the entire archive. Only if authorized, open RuleTrace.exe (unsigned preview).
+Requires .NET Framework 4.8 and WebView2 Runtime. If blocked, keep the protections
+in place and use RuleTrace.html instead. Switch to English with EN.
+Run the local rehearsal, clear, then copy the practice request and start waiting.
+Paste it in the Windows M365 Copilot app with your work account. Review and send
+it yourself. Keep the app in front until it finishes. Return to RuleTrace and
+check the fictional 48-hour / 25% decision and the three other source statuses.
+For real work choose a topic, period and sources. Check originals and review
+the selected text for sensitive details and embedded instructions before copying
+a brief. Only you decide what to share with GitHub Copilot.
+
+Windows UI Automation looks for this request's markers in the supported foreground
+app for up to five minutes, once per request. No account or origin verification,
+automatic sending or app input. Not yet verified in a real workplace.
+If the view is not readable, cancel receipt and paste the marked reply only if
+permitted. Clearing the reply does not clear external chats, clipboard history
+or downloads.
