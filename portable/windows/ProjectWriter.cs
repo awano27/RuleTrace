@@ -142,7 +142,9 @@ namespace RuleTrace
             {
                 Project existing;
                 try { existing = Read(id); }
-                catch (Exception) { continue; } // Listed as unavailable. Never replace that file.
+                // The encrypted name cannot be checked while a project is busy.
+                // Only new projects are blocked. Existing IDs remain usable.
+                catch (Exception) { throw new ProjectError("catalog"); }
                 Require(Normal(existing.name) != Normal(name), "exists");
             }
             return new Project { id = Guid.NewGuid().ToString("N"), name = name };

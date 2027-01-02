@@ -23,7 +23,7 @@
 .acSection .bar{background:#fafbff;border-bottom:1px solid var(--line);padding:14px 18px;gap:8px}
 .acSection h2{font-size:15px}
 .acSection small{font-variant-numeric:tabular-nums}
-.acRow{padding:16px 18px;grid-template-columns:30px minmax(0,1fr) 145px;gap:12px}
+.acRow{padding:16px 18px;grid-template-columns:30px minmax(0,1fr) 172px;gap:12px}
 .acRow+.acRow{border-top:1px solid var(--line)}
 .acRow label{font-size:13px;line-height:1.7;font-weight:600}
 .acId{padding:4px;text-align:center;font:600 12px/1.35 Consolas,monospace;color:#4c6184;background:#edf1f9;border-radius:6px}
@@ -32,6 +32,13 @@
 .acRow[data-result=BLOCKED] .acId{color:#905617;background:#fff0d7}
 .acceptance .acRow p,.acceptance .acConfig p,.acceptance .acGrid aside p{margin:5px 0 0;line-height:1.7;font-size:12px;color:#51637e}
 .acControls select+select{margin-top:6px}
+.acOps{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px 12px;min-inline-size:0;margin:0;padding:6px 0 0;border:0}
+.acOps legend{color:#7b4d18;font-size:12px;font-weight:600;overflow-wrap:anywhere;max-width:100%}
+.acOps label{display:flex;align-items:center;gap:6px;padding:5px 9px;background:#f7f9fc;border:1px solid #dbe2ee;border-radius:8px;cursor:pointer}
+.acOps input{flex:none;margin:0;accent-color:#2849c4}
+.acOps label:has(:checked){background:#edf2ff;border-color:#96adf4;color:#233f9c}
+.acGrid #acIncomplete{color:#895415;background:#fff6e7;border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+#acIncomplete:empty{display:none}
 .acGrid aside{position:sticky;top:18px;gap:10px}
 #acStages>div{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:12px;color:#344461}
 #acStages>div+div{margin-top:5px}
@@ -39,6 +46,7 @@
 .acGrid aside :is(.btn,.quiet),.acceptance .hgroup .btn{height:auto;min-height:38px;white-space:normal;padding-block:7px;max-width:100%}
 .acTally{gap:6px}
 .acTally strong{display:block;width:100%;font-size:20px;letter-spacing:-.02em}
+#acSelectedApp{justify-self:start;align-self:flex-start;max-width:100%;background:#edf2ff;color:#28428a;padding:4px 9px;border-radius:7px;font-size:12px;font-weight:600;overflow-wrap:anywhere}
 .acTally .chip{height:auto;min-height:23px;white-space:normal}
 .acGrid progress{width:100%;height:7px;border:0;accent-color:#0b8b74;border-radius:8px;overflow:hidden;background:#e7ecf7;margin-top:10px}
 .acGrid progress::-webkit-progress-bar{background:#e7ecf7}
@@ -48,7 +56,7 @@
 @media(max-width:1020px){
   .acRow{grid-template-columns:30px minmax(0,1fr);padding-inline:14px}
   .acControls{grid-column:2;display:flex;gap:6px;flex-wrap:wrap}
-  .acControls select{min-width:min(134px,100%);flex:1 1 134px}
+  .acControls select{min-width:min(172px,100%);flex:1 1 172px}
   .acControls select+select{margin:0}
 }
 @media(max-width:795px){

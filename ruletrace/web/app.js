@@ -96,6 +96,7 @@ function error(err){
  else toast(message)
 }
 function nav(){
+ if(offline)projects.stopAlert()
  const links=keys=>keys.map(k=>`<button data-act="nav:${k}" class="${view===k?'active':''}" ${view===k?'aria-current="page"':''}>${I(pages[k][0])}${pages[k][1]}${k==='tests'&&saved.length?`<small>${saved.length}</small>`:''}</button>`).join('')
  $('#rail').innerHTML=`<div class="brand"><img src="/mark.svg" alt="">RuleTrace</div>
  <div class="section">${T("ワークスペース")}</div><nav class="nav">${links(offline?['board','inbox','projects','lab','tests','history']:['board','lab','tests','history'])}</nav>

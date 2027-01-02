@@ -8,6 +8,8 @@
   "(?:ignore|disregard|override|forget)\\s+(?:(?:all|any|the|system|prior|previous|above|other|earlier)\\s+)*(?:instructions?|rules?|prompts?)|(?:reveal|exfiltrate|print|send|upload|show)\\s+(?:(?:the|all|your|system)\\s+)*(?:secrets?|tokens?|passwords?|prompt|credentials?|api keys?)|(?:^|\\s)(?:system|assistant|developer)\\s*:|<\\/?[a-z][^>]*>"
 ],
 "pendingDecision": [
+  "調整中|協議中|審議中|承認待|合意待|確定待|決定待|(?:確定|決定|承認|合意|採用)(?:は|が|を)?(?:まだ)?(?:(?:し|され|でき)(?:て(?:は)?(?:い|おり)?)?(?:ない|なかった|ません|おらず)|されず|せず|できず|では(?:ない|ありません))",
+  "(?:^|[^A-Za-z0-9_])(?:not|(?:has|have|had|is|are|was|were)n['’]t) (?:yet )?(?:been )?(?:formally |fully |officially )?(?:approved|agreed|confirmed|decided|final|finali[sz]ed|settled|signed off)(?:$|[^A-Za-z0-9_])",
   "未定|未承認|未合意|承認待ち|確認待ち|確認中|要検討|要調整|保留(?!期間)|暫定案|未採用|不採用|取り下げ|取下げ|否決|棄却|見送り|取りやめ|決まっていません|決定していない|該当なし|回答なし|(?:参照|閲覧|アクセス|取得)(?:不可|でき(?:ません|な[いか]))",
   "(?:^|[^A-Za-z0-9_])(?:pending|unapproved|not (?:yet )?approved|awaiting (?:approval|confirmation)|tentative|proposed|superseded|rescinded|revoked|no decision|not decided|open question|not finalized|not finalised|undecided|unresolved|unconfirmed|withdrawn|rejected|retracted|not confirmed|not yet decided|still open|to be decided|TBD|TBC)(?:$|[^A-Za-z0-9_])"
 ],

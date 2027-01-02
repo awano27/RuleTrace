@@ -347,7 +347,8 @@ namespace RuleTrace
             Check(download != null && download.State == Microsoft.Web.WebView2.Core.CoreWebView2DownloadState.Completed &&
                 File.Exists(path), "isolated WebView2 download");
             string record = File.ReadAllText(path);
-            Check(record.Contains("ruletrace-app-check/1") && !record.Contains("Practice") &&
+            Check(record.Contains("ruletrace-app-check/2") && record.Contains("\"platform\": \"windows\"") &&
+                !record.Contains("Practice") &&
                 !record.Contains("25%") && !record.Contains("RTBEGIN"), "report scope");
             await host.Web.ExecuteScriptAsync("document.getElementById('acConfirmFile').click()");
             await Until(host, "document.getElementById('acPending').textContent===''", "confirmed file");
@@ -369,9 +370,85 @@ namespace RuleTrace
                 click('kit:resumechecks');
             }");
             await Until(host, @"['V1','V2','V3'].every(id=>document.getElementById('ac-'+id)?.value==='PASS') &&
+                document.getElementById('ac-platform').value==='windows' &&
                 document.getElementById('ac-V4').value==='NOT_RUN' && !document.getElementById('acWitness').checked",
                 "reopen the Windows report before V4");
             Console.WriteLine("WebView2 report download, reload, restore and unconfirmed attestations passed.");
+        }
+
+        private static void CatalogChecks()
+        {
+            string root = Path.Combine(Environment.CurrentDirectory, "test-catalog");
+            var store = new ProjectWriter(root);
+            Func<string,Dictionary<string,object>> create = name => new Dictionary<string,object> {
+                { "op", "create" }, { "id", "" }, { "generation", 0 }, { "name", name }
+            };
+            var first = (Project)store.Apply(create("Test A"));
+            var other = (Project)store.Apply(create("Test B"));
+            var append = new Dictionary<string,object> {
+                { "op", "append" }, { "id", "" }, { "generation", 0 }, { "name", "Test A" },
+                { "title", "Fee" }, { "entry", "" }, { "state", "RULE" },
+                { "summary", "未決済の注文だけを表示する" }, { "note", "" }, { "source", "DOC" }, { "date", "-" }
+            };
+            string locked = Path.Combine(root, first.id + ".rtp");
+            byte[] before = File.ReadAllBytes(locked);
+            using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                foreach (var op in new[] { create("TEST A"), append })
+                {
+                    try { store.Apply(op); throw new InvalidOperationException("created with unreadable name"); }
+                    catch (ProjectError e) { Check(e.Code == "catalog", "explain incomplete project list"); }
+                }
+                append["id"] = other.id;
+                append["generation"] = other.generation;
+                append["name"] = "";
+                store.Apply(append);
+            }
+            Check(File.ReadAllBytes(locked).SequenceEqual(before) && Directory.GetFiles(root, "*.rtp").Length == 2 &&
+                store.Read(other.id).items.Count == 1, "no duplicate, keep readable project available");
+            try { store.Apply(create("TEST A")); throw new InvalidOperationException("duplicate after retry"); }
+            catch (ProjectError e) { Check(e.Code == "exists", "verify duplicate on retry"); }
+            Check(((Project)store.Apply(create("Test C"))).name == "Test C", "retry with different name");
+            Console.WriteLine("Unavailable project, duplicate prevention and recovery passed.");
+        }
+
+        private static async Task LegacyLabels(Host host, string root, Project original)
+        {
+            // Two isolated fixtures model a pair created by the earlier preview.
+            string temp = Path.Combine(Environment.CurrentDirectory, "test-other");
+            var old = (Project)new ProjectWriter(temp).Apply(new Dictionary<string,object> {
+                { "op", "create" }, { "id", "" }, { "name", original.name }, { "generation", 0 }
+            });
+            File.Copy(Path.Combine(temp, old.id + ".rtp"), Path.Combine(root, old.id + ".rtp"));
+            await host.Web.ExecuteScriptAsync(@"window.pick=k=>document.querySelector('[data-act^=""'+k+'""]').click();
+                window.firstId='" + original.id + @"'; window.otherId='" + old.id + @"';
+                window.identifies=(s,id)=>s.includes(id.slice(0,8))&&s.includes('Practice');
+                window.bothVisible=(selector,key)=>[firstId,otherId].every(id=>
+                    [...document.querySelectorAll(selector)].some(e=>e.getAttribute(key)?.endsWith(id)&&
+                        identifies(e.innerText,id)));
+                pick('nav:projects')");
+            await Until(host,"bothVisible('.prList button','data-act')","duplicate names on initial list");
+            await host.Web.ExecuteScriptAsync("pick('projects:pick:'+firstId)");
+            await Until(host,"bothVisible('#prSelect option','value')","duplicate names on project selector");
+            await host.Web.ExecuteScriptAsync("pick('projects:share:')");
+            await Until(host, "identifies(document.querySelector('.prDestination')?.innerText||'',firstId)",
+                "grant identifies selected project");
+            await host.Web.ExecuteScriptAsync(@"pick('close');document.querySelector('[name=prInclude]').click();
+                pick('projects:brief')");
+            await Until(host, @"identifies(document.querySelector('.prDestination')?.innerText||'',firstId)&&
+                !document.getElementById('prBrief').value.includes(firstId.slice(0,8))",
+                "project label for review only");
+            await host.Web.ExecuteScriptAsync("pick('close');pick('nav:inbox');pick('inbox:demo')");
+            await Until(host, "document.getElementById('inboxResult')", "practice for duplicate destination");
+            await host.Web.ExecuteScriptAsync("pick('inbox:keep:0')");
+            await Until(host, "document.getElementById('prSwitch')", "select practice destination");
+            await host.Web.ExecuteScriptAsync("document.getElementById('prSwitch').click()");
+            await Until(host,"bothVisible('[data-target]','data-target')","duplicate names in destination list");
+            await host.Web.ExecuteScriptAsync(@"document.querySelector('[data-target=""'+otherId+'""]').click()");
+            await Until(host,"identifies(document.querySelector('.prDestination')?.innerText||'',otherId)",
+                "distinguish final project before saving");
+            await host.Web.ExecuteScriptAsync("pick('close')");
+            Console.WriteLine("Legacy duplicate labels, destination, sharing and copied-brief scope passed.");
         }
 
         private static async Task SharingChecks()
@@ -394,7 +471,9 @@ namespace RuleTrace
                     { "entry", now.items[pos].id }, { "version", 1 }, { "hours", 1 }
                 });
             };
-            using (var host = new Host(Simulate, Path.Combine(Environment.CurrentDirectory, "sync-profile"), root))
+            int exitWarnings = 0;
+            using (var host = new Host(Simulate, Path.Combine(Environment.CurrentDirectory, "sync-profile"), root,
+                () => { ++exitWarnings; return false; }))
             {
                 host.ShowInTaskbar = false;
                 host.Opacity = 0;
@@ -486,13 +565,41 @@ namespace RuleTrace
                     document.getElementById('toast').classList.remove('show');failStop();
                 }");
                 await Until(host, @"document.getElementById('inboxMode') &&
-                    !document.getElementById('toast').classList.contains('show')", "no unrelated stop notice");
-                await host.Web.ExecuteScriptAsync("actOn('nav:projects')");
+                    !document.getElementById('toast').classList.contains('show') &&
+                    document.getElementById('prStopAlert')?.innerText.includes('1件') &&
+                    !/Practice|Fee|Limit|25%/.test(document.getElementById('prStopAlert').innerText)",
+                    "unconfirmed stop visible off the board without disclosing the project");
+                await host.Web.ExecuteScriptAsync("actOn('nav:kit');actOn('lang')");
+                await Until(host, "document.getElementById('prStopAlert')?.innerText.includes('1 project')",
+                    "global warning survives navigation and translation");
+                Check(host.Text.Contains("Check sharing"), "unconfirmed native title");
+                var navigation = new TaskCompletionSource<bool>();
+                host.Web.Settings.AreDefaultScriptDialogsEnabled = false;
+                host.Web.ScriptDialogOpening += (sender,args) => args.Accept();
+                host.Web.NavigationStarting += (sender,args) => navigation.TrySetResult(args.Cancel);
+                host.Web.Reload();
+                Check(await Task.WhenAny(navigation.Task, Task.Delay(5000)) == navigation.Task &&
+                    await navigation.Task, "a page reload must not lose unresolved stop targets");
+                host.Web.Settings.AreDefaultScriptDialogsEnabled = true;
+                host.Close();
+                Check(exitWarnings == 1 && !host.IsDisposed, "operator can cancel exit after an unverified stop");
+                await host.Web.ExecuteScriptAsync("actOn('lang')");
+                await host.Web.ExecuteScriptAsync(@"{
+                    const ask=window.confirm;
+                    window.confirm=()=>false;
+                    document.querySelector('#prStopAlert button').click();
+                    if(!document.querySelector('.kit'))throw Error('cancelled review left the current screen');
+                    window.confirm=()=>true;
+                    document.querySelector('#prStopAlert button').click();
+                    window.confirm=ask;
+                }");
                 await Until(host, @"document.getElementById('prStopWarning') &&
                     document.querySelector('#prShared')?.innerText.includes('1件')", "show deferred warning in original project");
                 await host.Web.ExecuteScriptAsync("actOn('projects:stopall')");
                 await Until(host, @"document.querySelector('#prShared')?.innerText.includes('0件') &&
-                    !document.getElementById('prStopWarning')", "deferred stop recovered");
+                    !document.getElementById('prStopWarning') && !document.getElementById('prStopAlert')",
+                    "deferred stop recovered");
+                Check(!host.Text.Contains("Check sharing"), "native warning resolved");
                 await host.Web.ExecuteScriptAsync(@"{
                     const read=projectData.read;
                     projectData.read=async()=>{throw Error('synthetic read failure')};
@@ -504,7 +611,25 @@ namespace RuleTrace
                 await host.Web.ExecuteScriptAsync("actOn('projects:reload')");
                 await Until(host, "document.querySelector('#prShared')?.innerText.includes('0件')", "recover failed refresh");
                 await ReportChecks(host);
+                await LegacyLabels(host, root, p);
+                // Closing a WinForms host does not guarantee a browser unload
+                // prompt. Protect even an all-NOT_RUN correction on this path.
+                await host.Web.ExecuteScriptAsync(@"
+                    pick('nav:kit');if(!document.getElementById('ac-I4'))pick('kit:handoff');
+                    for(const id of ['V1','V2','V3']){
+                        const field=document.getElementById('ac-'+id);
+                        field.value='NOT_RUN';field.dispatchEvent(new Event('change',{bubbles:true}));
+                    }");
+                await Until(host,"document.getElementById('acPending')?.innerText.includes('未保存')",
+                    "worksheet corrections pending on desktop");
                 host.Close();
+                Check(!host.IsDisposed && exitWarnings == 2, "protect unsaved worksheet when closing the app");
+                await host.Web.ExecuteScriptAsync(@"{
+                    const ask=window.confirm;window.confirm=()=>true;pick('kit:clearchecks');window.confirm=ask;
+                }");
+                await Until(host,"document.getElementById('acPending')?.innerText===''", "worksheet deliberately cleared");
+                host.Close();
+                Check(exitWarnings == 2 && host.IsDisposed, "no warning after confirmed clear");
             }
             Console.WriteLine("Project list, focus, edit preservation, pending stop, external changes and retry passed.");
         }
@@ -544,6 +669,7 @@ namespace RuleTrace
                     try
                     {
                         GuardChecks();
+                        CatalogChecks();
                         ReplacementChecks();
                         await RangeChecks(host);
                         await BrowserChecks(host);

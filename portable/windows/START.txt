@@ -26,7 +26,13 @@ RuleTrace | M365 Copilot アプリから GitHub Copilot へ（Windows x64 プレ
    05-project-check.ja.txt と 06-acceptance.ja.md を参照し、「社内確認キット」→
    「連携結果を記録」で結果を残せます。GitHub Copilot で開くのは 07-practice だけです。
    再起動前に「この経路の結果を保存」で JSON を保存し、保存先を確認します。
-   再開時は「連携結果を記録」→「保存した結果を開く」で判定と理由を読み込みます。
+   「保存したファイルを確認しました」を押します。未保存の経路が残ると終了前に警告します。
+   「試した RuleTrace」は Windows 版を選び、不合格・制限ありの場合は理由と該当する操作を選びます。
+   再開時は「連携結果を記録」→「保存した結果を開く」で判定・理由・操作を読み込みます。
+
+案件名の前の識別子で同名案件を区別します。開けない案件がある間、新規作成は保留します。
+共有停止を確認できないときは「停止状況を確認」から各案件を確認して再試行してください。
+終了しても共有が続く可能性があります。画面全体の更新は停止の確認後に再び使えます。
 
 受信は開始後最大5分、1回限りです。Windows UI Automation を使い、最前面の対応アプリで
 今回の開始・終了の目印を探します。アカウントや回答元の真正性は確認できません。
@@ -63,7 +69,14 @@ handoff checks in Workplace check. Open only 07-practice in GitHub Copilot.
 After stopping one grant, check the remaining count. If you also choose Stop all
 sharing, wait for zero shared items. Refresh and retry if the stop is unconfirmed.
 Before restarting, choose Save route report and check the downloaded JSON.
+Select I verified the saved file for each route. The app warns before closing
+if any route still has unsaved changes.
 To resume, choose Record handoff checks and then Open saved report.
+Select Windows under App tested. For Fail or Blocked, choose a reason and all
+affected steps. Use the identifier before each project name to check the target.
+When a project cannot be read, new projects wait until names can be checked.
+If a stop fails, choose Review sharing and retry in each affected project.
+Closing does not end access. Full page reload resumes after verification.
 
 Windows UI Automation looks for this request's markers in the supported foreground
 app for up to five minutes, once per request. No account or origin verification,

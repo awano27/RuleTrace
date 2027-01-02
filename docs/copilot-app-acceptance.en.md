@@ -6,9 +6,17 @@ In the workplace kit, select **Record handoff checks**. Use a separate sheet per
 
 ### Before restarting for V4 or taking a break
 
+Choose **App tested**. The current app is selected initially. Standalone HTML and Windows keep separate sheets for identical routes. Record Windows screen intake (I3) and MCP checks on the Windows sheet. You can review either sheet in either app.
+
+For Fail or Blocked, choose a reason and all affected steps. For I6, distinguish cancelling, switching projects and the five-minute timeout. You can save progress while a reason or step is missing. Changing a check to Pass or Not checked removes its previous issue details.
+
 1. Choose **Save route report**. Check the downloaded JSON before selecting **I verified the saved file**. If you cancel a download, save again. The checklist and the project use separate files.
 2. Reopen **Record handoff checks → Open saved report**, select the report JSON, then verify the sources and observations for V1–V3. Perform V4 separately. Loading the report cannot pass that check.
-3. Confirm before replacing an existing record for the same route. Other routes are preserved. Review any attestations again. A reopened report retains its original build version. Start a blank sheet in a new tab or window for a new trial.
+3. Confirm before replacing an existing record for the same app and route. Cancelling keeps edits even if you reset every result to Not checked. Review any attestations again. Reports from v0.7.0-preview and v0.7.1-preview retain their build version in a separate **App not recorded (legacy)** sheet.
+
+Windows warns before closing if any route has unsaved changes. Cancel the exit, save each edited route and verify its file.
+
+On Windows, use the identifier before each project name to check the destination. If stopping access fails, the warning remains visible on other screens. Choose **Review sharing**, check the affected project and refresh or retry. Confirm each project separately.
 
 ## Sources and intake
 

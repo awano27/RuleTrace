@@ -156,6 +156,18 @@
 | V4 で再起動する | 経路・資料・判定・理由を復元し、合格の自己申告は改めて確認する | [確認票](../tests/app_integration.py)・[Windows](../tests/WindowsChecks.cs) |
 | 変更を GitHub に反映する | Ubuntu と Windows の両方で検証し、Windows アプリと MCP の試験失敗を検出する | [ワークフロー](../.github/workflows/test.yml) |
 
+### v0.7.2-preview での追加確認
+
+| 利用場面 | 合格条件 | 自動試験 |
+| --- | --- | --- |
+| 未確定の回答を受け取る | 「確定していません」「調整中」や英語の未承認表現は保留。旧版の許可でも MCP は返さない。「未決済の注文を表示」は決済の照合条件に変えない | [受信と保存](../tests/app_integration.py)・[MCP](../tests/project_mcp.py)・[手入力](../tests/test_core.py) |
+| 撤回・未決の数値と比べる | 20%と20.0%は同じ値、1.5%と15%は別の値。資料の順序によらない | [候補の照合](../tests/app_integration.py) |
+| Windows で案件を選ぶ | 読めない案件があれば新規作成を止める。既存の同名案件は一覧・保存先・共有画面で識別できる | [Windows](../tests/WindowsChecks.cs) |
+| 合格を未確認に訂正する | 全項目が未確認でも、置換を中止すると未保存の訂正が残る | [確認票](../tests/app_integration.py) |
+| 停止中に画面を移る | 未確認の件数と確認方法だけを通知し、該当案件を順に再確認できる。終了前にも未確認を知らせる | [Windows](../tests/WindowsChecks.cs)・[複数案件](../tests/app_integration.py) |
+| 同じ経路を両版で試す | HTML 版、Windows 版、使用版不明の旧記録を別々に保存・復元する | [確認票](../tests/app_integration.py)・[Windows](../tests/WindowsChecks.cs) |
+| 操作の一部が失敗する | 定型の理由・複数の操作を再開後も確認できる。別項目の操作や不正なファイルを受け付けない | [確認票](../tests/app_integration.py) |
+
 ## 8. 要件と確認方法の対応
 
 | 要件 | [社内受入確認票](copilot-app-acceptance.md)で確認する項目 | 補足 |

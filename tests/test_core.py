@@ -31,6 +31,15 @@ RULE=json.loads((ROOT/"examples"/"order.rule.json").read_text("utf-8"))
 CANARY="SECRET_NOT_FOR_OUTPUT_115"
 
 class MeetingTests(unittest.TestCase):
+    def test_payment_status_is_not_a_matching_rule(self):
+        for line in ["未決済の注文には注文店舗と注文番号を表示する",
+                     "未決済の注文には注文店舗を表示する", "決済は注文店舗と注文番号で照合するか調整中",
+                     "予約の48時間前まで無料、以降25%。調整中",
+                     "Match payments by order store and order number. This has not been approved."]:
+            with self.subTest(line=line):
+                self.assertEqual(parse(line)["suggestions"], [])
+        self.assertEqual(parse("決済は注文店舗と注文番号で照合する。")["suggestions"][0]["kind"], "orders")
+
     def test_qualifiers_are_not_silently_dropped(self):
         for note in [
             "決済の照合には受取店舗を使わない。",

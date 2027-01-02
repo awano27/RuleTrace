@@ -117,3 +117,7 @@ dialog:has(.prForm) .dfoot{position:sticky;bottom:0;background:white}
  .prForm .option{font-size:12px}
  .prForm .prField input,.prForm .prField select{font-size:13px}
 }
+#prStopAlert{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px clamp(12px,3vw,36px);background:#fff2dc;border-bottom:1px solid #e9be76;color:#794111;box-shadow:0 3px 9px #653a0710;font-size:13px;font-weight:600;line-height:1.6;flex-wrap:wrap}
+#prStopAlert span{flex:1 1 260px;display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+#prStopAlert .i{flex:none}
+#prStopAlert .btn{background:white;border-color:#cf9651;color:#794111;white-space:normal;height:auto;min-height:34px}

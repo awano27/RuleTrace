@@ -12,6 +12,85 @@ ALL = {f"{prefix}{n}" for prefix, count in dict(S=4, I=6, V=4, H=2, G=8, D=2).it
        for n in range(0 if prefix == "H" else 1, count+1)}
 
 
+def review_edges(browser, file):
+    """Mislabelled decisions and withdrawals must never enter a one-time brief."""
+    page = browser.new_page(offline=True)
+    page.add_init_script(MOCK)
+    page.set_default_timeout(4500)
+    page.goto(file.as_uri())
+    loc = page.locator
+
+    def click(action):
+        loc(f'[data-act="{action}"]:visible').first.click()
+
+    click("nav:inbox")
+    cases = [
+        ("料率25%は確定していません", True), ("料率は25%で調整中", True),
+        ("The 25% rate has not been approved.", True),
+        ("未決済の注文だけを表示する", False), ("料率25%で確定しました", False),
+        ("未決済の注文には注文店舗と注文番号を表示する", False),
+        ("未決済の注文には注文店舗を表示する", False),
+        ("未決済の注文の取り扱いは未決です", True),
+        ("The 25% rate has been approved.", False)
+    ]
+    for condition, held in cases:
+        page.select_option("#inboxMode","manual")
+        page.fill("#inboxTopic","架空の条件")
+        click("inbox:start")
+        key = page.inner_text("#inboxKey")
+        page.click("#inboxFallback summary")
+        page.fill("#inboxPaste", f"RTBEGIN-{key}\nMEETING | RULE | - | {condition}\nRTEND-{key}")
+        click("inbox:paste")
+        expect(loc("#inboxResult")).to_be_visible()
+        assert loc("[name=brief]").count() == int(not held), condition
+        assert not loc('[data-act^="inbox:rule:"]').count(), condition
+        click("inbox:keep:0")
+        expect(loc("#prState")).to_have_value("OPEN" if held else "RULE")
+        assert loc("#prState").is_disabled() == held
+        page.fill("#prName","Practice")
+        page.fill("#prTitle","Fee")
+        expect(loc("#prOK")).to_be_enabled()
+        click("close")
+        click("inbox:clear")
+
+    # Compare the same facts in both orders, with and without extra status text.
+    examples = [
+        ("料率20%", "料率20.0%は撤回", True),
+        ("料率２０．０％", "料率20%", True),
+        ("上限1,000件", "上限1000.0件", True),
+        ("Rate 0.010%", "Rate 0.01% withdrawn", True),
+        ("表示件数は1件", "表示件数は1.0件", True),
+        ("料率1.5%", "料率15%は撤回", False),
+        ("料率20%", "料率2.0%", False),
+        ("上限10", "上限100", False),
+        ("上限1日", "上限1件", False),
+        ("注文番号123", "注文番号1234", False),
+        ("対象日2025-01-01","対象日2026-01-01",False),
+        ("料率20%", "割引20%", False),
+        ("上限9007199254740992件", "上限9007199254740993件", False),
+    ]
+    for state in ["DROP","OPEN"]:
+        observed = page.evaluate("""async ([state,cases])=>{
+            const id=receipt.key(), selected=['MEETING','MAIL'], values=[]
+            for(const [a,b] of cases){
+                const rows=['MEETING | RULE | - | '+a,'MAIL | '+state+' | - | '+b]
+                for(const order of [rows,rows.slice().reverse()]){
+                    const result=await receipt.parse(['RTBEGIN-'+id,...order,'RTEND-'+id].join('\\n'),{id,selected})
+                    values.push(result.find(r=>r.type==='MEETING').conflict)
+                }
+            }
+            return values
+        }""", [state,examples])
+        for i,(a,b,expected) in enumerate(examples):
+            assert observed[2*i:2*i+2] == [expected,expected], (state,a,b,observed[2*i:2*i+2])
+    for text in ["未決済の注文には注文店舗と注文番号を表示する",
+                 "決済は注文店舗と注文番号で照合するか調整中", "予約の48時間前まで無料、以降25%。調整中"]:
+        assert page.evaluate("""async text=>(await portableEngine.api('meeting',
+            {source:'manual',text})).suggestions.length""", text) == 0
+    assert page.evaluate("!reads") and page.evaluate("writes.length") == len(cases)
+    page.close()
+
+
 def check(browser, file, shots):
     page = browser.new_page(offline=True, accept_downloads=True, viewport={"width": 1390, "height": 925})
     page.set_default_timeout(4500)
@@ -39,10 +118,22 @@ def check(browser, file, shots):
             '.acRow,.acceptance,.acGrid,.acSection,.acConfig,.acControls,.acceptance button,.prForm,.prSwitch,.prTools,dialog[open]')]
             .filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+1)
             .map(el=>[el.className,el.scrollWidth,el.clientWidth])""") == []
+        # Native selects clip their text without reporting scroll overflow.
+        # Reserve room for both inline paddings and the dropdown arrow.
+        assert js("""()=>{
+            const ctx=document.createElement('canvas').getContext('2d')
+            return [...document.querySelectorAll('.acceptance select')].filter(el=>el.clientWidth).flatMap(el=>{
+                const style=getComputedStyle(el)
+                ctx.font=style.font
+                const room=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-20
+                return [...el.options].filter(o=>ctx.measureText(o.text).width>room).map(o=>[el.id,o.text,room])
+            })
+        }""")==[]
 
     def image(name):
         if shots:
             shots.mkdir(exist_ok=True, parents=True)
+            page.locator("#toast.show").wait_for(state="hidden")
             page.wait_for_timeout(200)
             page.screenshot(path=shots / (name + ".png"))
 
@@ -225,7 +316,9 @@ def check(browser, file, shots):
     assert not card.locator("[name=prInclude]").count()
     card.locator('[data-act^="projects:edit:"]').click()
     for pending in ("未定", "未承認", "承認待ち", "保留", "Pending approval", "unapproved",
-                    "審査はpendingです", "Not   yet approved", "未確定", "回答なし"):
+                    "審査はpendingです", "Not   yet approved", "未確定", "回答なし",
+                    "確定していない", "まだ決定されていません", "調整中", "承認されていません",
+                    "has not been approved", "hasn’t yet been approved", "has not been finalized"):
         page.fill("#prText", "Fee " + pending)
         expect(loc("#prOK")).to_be_disabled()
     page.fill("#prText", "料率は25%")
@@ -280,6 +373,55 @@ def check(browser, file, shots):
         }
     }""", [a["id"], b["id"]])
 
+    # Simulate three projects whose shares could not be stopped. An unreadable
+    # first project must not prevent the operator checking either of the others.
+    ids = js("""async ()=>{
+        const ids=(await projectData.index()).projects.map(p=>p.id)
+        const read=projectData.read, access=projectHandoff.access
+        const shared=new Set(ids)
+        let missing=false
+        projectData.native=true
+        projectData.read=async id=>{
+            if(missing&&id===ids[0])throw Error('unavailable')
+            const p=structuredClone(await read(id))
+            if(shared.has(id))p.items[0].until=Date.now()+3600000
+            return p
+        }
+        projectHandoff.access=async()=>{throw Error('stop failed')}
+        for(const id of ids){await projects.show(id);await projects.act('stopall')}
+        window.simulateMissing=value=>{missing=value}
+        window.retrySharing=async id=>{
+            projectHandoff.access=async p=>{shared.delete(p.id);return projectData.read(p.id)}
+            await projects.show(id)
+            await projects.act('stopall')
+        }
+        window.restoreSharing=async()=>{
+            projectData.native=false;projectData.read=read;projectHandoff.access=access
+            await projects.show(ids[1])
+        }
+        return ids
+    }""")
+    assert len(ids)==3
+    expect(loc("#prStopAlert")).to_contain_text("3件")
+    assert all(x not in loc("#prStopAlert").inner_text() for x in [*ids, "Project A", "Project B", "Legacy"])
+    for target in ids:
+        page.click("#prStopAlert button")
+        expect(loc("#prSelect")).to_have_value(target)
+    js("simulateMissing(true)")
+    page.click("#prStopAlert button")
+    expect(loc(".projects")).not_to_be_visible()
+    expect(loc('[data-act="projects:reload"]')).to_be_visible()
+    page.click("#prStopAlert button")
+    expect(loc("#prSelect")).to_have_value(ids[1])
+    js("simulateMissing(false)")
+    for count,target in zip([2,1,0],ids):
+        js("id=>retrySharing(id)",target)
+        if count:
+            expect(loc("#prStopAlert")).to_contain_text(str(count)+"件")
+        else:
+            expect(loc("#prStopAlert")).to_have_count(0)
+    js("restoreSharing()")
+
     # Delayed file loads must not change the selected project after leaving.
     js("""()=>{const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){
         File.prototype.arrayBuffer=read;return new Promise(resolve=>window.resumeFile=()=>resolve(read.call(this)))}}""")
@@ -324,6 +466,7 @@ def check(browser, file, shots):
         }}""")
 
     seen = codes()
+    expect(loc("#ac-platform")).to_have_value("html")
     assert seen == {"I4", "I5", "V1", "V2", "V3", "V4", "D2"}
     assert all(v == {"result":"NOT_RUN"} for v in save()["results"].values())
     pass_all()
@@ -350,6 +493,7 @@ def check(browser, file, shots):
     pick("delivery","brief")
     seen |= codes()
     pick("evidence","sources")
+    pick("platform","windows")
     pick("intake","I3")
     pick("delivery","mcp")
     seen |= codes()
@@ -360,6 +504,8 @@ def check(browser, file, shots):
     pick("I3","BLOCKED")
     page.select_option('[data-cause="I3"]',"policy")
     assert save()["results"]["I3"] == {"result":"BLOCKED","reason":"policy"}
+    page.check('[data-operation="I3"][value="screen"]')
+    expect(loc("#acIncomplete")).to_be_empty()
     js("window.scrollTo(0,0)")
     image("acceptance")
     click("kit:projects")
@@ -380,7 +526,7 @@ def check(browser, file, shots):
     for language in ["en","ja"]:
         click("lang")
         assert js("document.documentElement.lang")==language
-        for width in (320,390,768,985,1050,1210,1390):
+        for width in (320,390,768,985,1021,1050,1210,1390):
             page.set_viewport_size({"width":width,"height":890})
             fit()
             if width==320:
@@ -403,6 +549,7 @@ def check(browser, file, shots):
     expect(loc(".kitTable")).to_be_visible()
     click("kit:handoff")
     expect(loc("#ac-I3")).to_have_value("BLOCKED")
+    expect(loc('[data-operation="I3"][value="screen"]')).to_be_checked()
     pass_all()
     assert not save()["route_pass_self_reported"]
     page.check("#acWitness")
@@ -436,6 +583,7 @@ def check(browser, file, shots):
     pick("evidence","sample")
     pick("intake","I1")
     pick("delivery","once")
+    pick("platform","html")
     expect(loc("#ac-H0")).to_have_value("FAIL")
     assert not js("localStorage.length||sessionStorage.length")
     assert js("reads===0&&writes.length===3")
@@ -464,6 +612,9 @@ def resume_checks(browser, file):
         with page.expect_download() as dl:
             button("kit:exportchecks").click()
         data = json.loads(dl.value.path().read_text("utf-8"))
+        assert data["format"] == "ruletrace-app-check/2"
+        assert data["platform"] == loc("#ac-platform").input_value()
+        assert dl.value.suggested_filename == f"ruletrace-app-check-{data['platform']}-{data['method']}.json"
         if loc("#acConfirmFile").is_visible():
             loc("#acConfirmFile").click()
             expect(loc("#acPending")).to_be_empty()
@@ -476,6 +627,64 @@ def resume_checks(browser, file):
         chooser.value.set_files({"name":"practice.json","mimeType":"application/json","buffer":payload})
 
     open_sheet()
+    # An unsaved correction back to NOT_RUN is still an existing record.
+    page.select_option("#ac-evidence","sample")
+    page.select_option("#ac-I4","PASS")
+    passed = export()
+    page.select_option("#ac-I4","NOT_RUN")
+    page.once("dialog",lambda d:d.dismiss())
+    load(passed)
+    expect(loc("#acFileStatus")).to_contain_text("現在の記録を残しました")
+    expect(loc("#ac-I4")).to_have_value("NOT_RUN")
+    expect(loc("#acPending")).to_contain_text("未保存")
+    page.once("dialog",lambda d:d.accept())
+    load(passed)
+    expect(loc("#ac-I4")).to_have_value("PASS")
+    expect(loc("#acPending")).to_be_empty()
+    assert passed["platform"]=="html" and passed["method"]=="sample.I1.brief"
+    page.select_option("#ac-platform","windows")
+    expect(loc("#ac-I4")).to_have_value("NOT_RUN")
+    page.select_option("#ac-I4","FAIL")
+    page.select_option('[data-cause="I4"]',"format")
+    page.check('[data-operation="I4"][value="old-marker"]')
+    page.check('[data-operation="I4"][value="truncated"]')
+    other = export()
+    assert other["method"]==passed["method"] and other["platform"]=="windows"
+    assert other["results"]["I4"]["operations"]==["old-marker","truncated"]
+    page.reload()
+    open_sheet()
+    load(other)
+    expect(loc("#ac-platform")).to_have_value("windows")
+    expect(loc("#acSelectedApp")).to_contain_text("Windows")
+    expect(loc('[data-operation="I4"]:checked')).to_have_count(2)
+    load(passed)
+    expect(loc("#ac-platform")).to_have_value("html")
+    expect(loc("#acSelectedApp")).to_contain_text("HTML")
+    expect(loc("#ac-I4")).to_have_value("PASS")
+    assert export()==passed
+    page.select_option("#ac-platform","windows")
+    assert export()==other
+    page.select_option("#ac-I4","PASS")
+    assert export()["results"]["I4"]=={"result":"PASS"}
+    page.select_option("#ac-intake","I2")
+    page.select_option("#ac-I6","BLOCKED")
+    expect(loc("#acIncomplete")).to_contain_text("I6")
+    assert export()["results"]["I6"]=={"result":"BLOCKED","reason":"unspecified"}
+    page.select_option('[data-cause="I6"]',"policy")
+    expect(loc("#acIncomplete")).to_contain_text("I6")
+    for operation in ["cancel","switch-project","timeout"]:
+        selector=f'[data-operation="I6"][value="{operation}"]'
+        page.check(selector)
+        expect(loc("#acIncomplete")).to_be_empty()
+        trial=export()
+        assert trial["results"]["I6"]=={"result":"BLOCKED","reason":"policy","operations":[operation]}
+        page.reload()
+        open_sheet()
+        load(trial)
+        expect(loc(selector)).to_be_checked()
+        page.uncheck(selector)
+    page.select_option("#ac-I6","NOT_RUN")
+    assert export()["results"]["I6"]=={"result":"NOT_RUN"}
     page.select_option("#ac-evidence", "sources")
     page.uncheck('[name=acSource][value="S2"]')
     page.select_option("#ac-intake", "I3")
@@ -490,8 +699,12 @@ def resume_checks(browser, file):
     page.select_option("#ac-I3", "BLOCKED")
     expect(loc("#acConfirmFile")).not_to_be_visible()
     page.select_option('[data-cause="I3"]', "policy")
+    page.select_option("#ac-G5","FAIL")
+    page.select_option('[data-cause="G5"]',"scope")
+    page.check('[data-operation="G5"][value="stop-all"]')
     saved = export()
-    assert saved["method"] == "sources.I3.mcp.S1.S3.S4"
+    assert saved["method"] == "sources.I3.mcp.S1.S3.S4" and saved["platform"]=="windows"
+    assert saved["results"]["G5"]["operations"] == ["stop-all"]
     assert page.evaluate("window.dispatchEvent(new Event('beforeunload',{cancelable:true}))")
     page.reload()
     open_sheet()
@@ -512,7 +725,14 @@ def resume_checks(browser, file):
     expect(loc("#ac-V4")).to_have_value("NOT_RUN")
 
     # Strict schema, no extra or cross-route fields; atomic rejection.
+    def invalid_operations(ops):
+        return {**saved, "results": {**saved["results"], "G5": {**saved["results"]["G5"], "operations": ops}}}
     for invalid in [b"{", b"\xff", b" "*33000 + json.dumps(saved).encode(),
+                    {**saved,"platform":"mobile"}, {**saved,"platform":"html"}, {**saved,"platform":"unknown"},
+                    {**saved,"format":"ruletrace-app-check/1"}, {**saved,"version":"0.7.1-preview"},
+                    invalid_operations(["timeout"]), invalid_operations(["stop-all","stop-all"]),
+                    invalid_operations([]),invalid_operations(["constructor"]),invalid_operations("stop-all"),
+                    {**saved,"results":{**saved["results"],"V1":{"result":"PASS","operations":["save"]}}},
                     {**saved,"format":"ruletrace.project/1"}, {**saved,"extra":"PRIVATE"},
                     {**saved,"version":"unsupported"}, {**saved,"service_connection_verified":True},
                     {**saved,"method":"sources.I3.mcp.S1.S3.S4.S4"}, {**saved,"method":"sample.I3.mcp"},
@@ -525,18 +745,32 @@ def resume_checks(browser, file):
     assert export() == saved
 
     # The old format is supported, but aggregates and attestations are never imported.
-    previous = {**saved, "version":"0.7.0-preview", "route_pass_self_reported":True,
+    previous = {**saved, "format":"ruletrace-app-check/1","version":"0.7.0-preview", "route_pass_self_reported":True,
                 "source_to_development_self_reported":True,
                 "results":{k:{"result":"PASS"} for k in saved["results"]}}
-    page.once("dialog", lambda d:d.accept())
+    del previous["platform"]
     load(previous)
+    expect(loc("#ac-platform")).to_have_value("unknown")
     expect(loc("#acWitness")).to_be_enabled()
     expect(loc("#acWitness")).not_to_be_checked()
     expect(loc("#acEndToEnd")).to_be_disabled()
     report = export()
-    assert report["version"] == "0.7.0-preview"
+    assert report["version"] == "0.7.0-preview" and report["platform"]=="unknown"
     assert not report["service_connection_verified"] and not report["route_pass_self_reported"]
     assert not report["source_to_development_self_reported"] and set(report["stage_results"].values()) == {"PASS"}
+    page.select_option("#ac-platform","windows")
+    assert export()==saved
+    page.once("dialog",lambda d:d.accept())
+    load({**previous,"version":"0.7.1-preview"})
+    expect(loc("#acFileStatus")).to_contain_text("0.7.1-preview")
+    legacy=export()
+    assert legacy["platform"]=="unknown" and legacy["version"]=="0.7.1-preview"
+    page.reload()
+    open_sheet()
+    load(legacy)
+    expect(loc("#ac-platform")).to_have_value("unknown")
+    assert export()==legacy
+    page.select_option("#ac-platform","windows")
     page.select_option("#ac-evidence", "local")
     page.select_option("#ac-I4", "FAIL")
     local = export()
@@ -582,6 +816,7 @@ if __name__ == "__main__":
         for choice in args.browser:
             browser=pw.chromium.launch(channel=None if choice=="chromium" else choice)
             try:
+                review_edges(browser, args.file.resolve())
                 check(browser, args.file.resolve(), args.shots)
                 resume_checks(browser, args.file.resolve())
                 print(choice, browser.version, "handoff, destination, copy isolation and worksheet save/reopen passed")

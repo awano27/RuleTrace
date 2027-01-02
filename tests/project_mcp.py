@@ -92,7 +92,9 @@ async def run(folder):
     add(a, "No source", "One\nTwo", reason="invalid")
     add(a, "Not resolved", "通知文は未決です。", reason="unresolved")
     for pending in ("承認待ち", "未定", "未承認", "保留", "Pending approval", "unapproved",
-                    "審査はpendingです", "Not   yet approved", "回答なし"):
+                    "審査はpendingです", "Not   yet approved", "回答なし", "料率25%は確定していません",
+                    "料率は25%で調整中", "確定していない", "未だ承認されていません",
+                    "The rate has not been approved.", "hasn’t yet been approved", "has not been finalized"):
         add(a, "Open draft", pending, reason="unresolved")
     allow(a, 0, version=1, reason="changed")
     allow(a, 0, 24, reason="invalid")
@@ -147,14 +149,16 @@ async def run(folder):
             # survive as a decision. Do not revive its still-valid grant.
             stamp = root / "Access" / (a["id"] + ".current")
             valid_stamp = stamp.read_bytes()
-            subprocess.run([driver, "--legacy-pending", a["id"]], check=True, timeout=5)
-            legacy = command(op="read", id=a["id"])
-            assert legacy["items"][0]["until"] > int(time.time()*1000)
-            assert legacy["items"][0]["versions"][-1]["summary"] == "審査はpendingです"
-            allow(legacy, 0, reason="unresolved")
-            assert not await call() and not await call("get_changes")
-            assert not await call("search_context", query="pending")
-            assert await call("get_open_questions") == questions
+            for mode,summary,query in [("--legacy-pending","審査はpendingです","pending"),
+                                       ("--legacy-unconfirmed","料率25%は確定していません","料率")]:
+                subprocess.run([driver, mode, a["id"]], check=True, timeout=5)
+                legacy = command(op="read", id=a["id"])
+                assert legacy["items"][0]["until"] > int(time.time()*1000)
+                assert legacy["items"][0]["versions"][-1]["summary"] == summary
+                allow(legacy, 0, reason="unresolved")
+                assert not await call() and not await call("get_changes")
+                assert not await call("search_context", query=query)
+                assert await call("get_open_questions") == questions
             path.write_bytes(granted)
             stamp.write_bytes(valid_stamp)
             assert (await call())[0]["version"] == 3

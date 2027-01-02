@@ -86,7 +86,7 @@ const projectReview=(()=>{
     const initial=item&&db.current(item)
     const state=row?.conflict?'OPEN':row?.state||initial?.state||'RULE'
     const states=fromInbox?(state==='RULE'?['RULE','OPEN']:[state]):item?['RULE','OPEN','DROP']:['RULE','OPEN']
-    const target=project?`<div class="prDestination">${I('folder')}${esc(project.name)}</div>`:nameField()
+    const target=project?`<div class="prDestination">${I('folder')}${esc(db.label(project))}</div>`:nameField()
     const choices=entries.map(e=>option(e.id,`${e.title} · v${e.versions.length}`,item?.id===e.id)).join('')
     const select=locked?`<h3>${esc(item.title)}</h3>`:entries.length?field(L('新規登録または既存の要点を更新','Add or revise an item'),
       `<select id="prItem">${option('',state==='DROP'?L('撤回する要点を選択','Select an item to withdraw'):L('新しい要点','New item'),true)}${choices}</select>`):''

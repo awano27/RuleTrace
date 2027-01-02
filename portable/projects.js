@@ -7,8 +7,8 @@ const projects=(()=>{
   let needle='',scope='all'
   const pending=new Set(),downloads=new Map()
   const stops=new Map(),unconfirmed=new Map()
-  let refreshId=0,writeRevision=0,afterDialog=false
-  const name=()=>project?.name
+  let refreshId=0,writeRevision=0,afterDialog=false,reviewStopId=null,failedReadId=null
+  const name=()=>project&&db.label(project)
   function reset(){
     needle='';scope='all'
     clearTimeout(expiry)
@@ -25,8 +25,9 @@ const projects=(()=>{
   }
   const visibleCount=p=>p.items.filter(active).length
   const displayState=e=>db.needsReview(current(e))?'OPEN':current(e).state
+  const projectLabel=p=>(unconfirmed.has(p.id)?L('停止未確認 · ','Check sharing · '):'')+db.label(p)
   function selector(p){
-    const options=catalog.projects.map(row=>option(row.id,row.name+(pending.has(row.id)?' *':''),row.id===p?.id)).join('')
+    const options=catalog.projects.map(row=>option(row.id,projectLabel(row)+(pending.has(row.id)?' *':''),row.id===p?.id)).join('')
     return `<div class="prTools">
       ${p?`<label class="prPicker">${I('folder')}<select id="prSelect" aria-label="${L('プロジェクトを切り替え','Switch project')}">${options}</select></label>`:''}
       ${button('projects:new',L('新規作成','New project'),'plus','btn mini')}
@@ -40,7 +41,7 @@ const projects=(()=>{
     const list=catalog.projects
     return list.length?`<section class="panel prList"><div class="bar"><h2>${L('開くプロジェクトを選択','Choose a project')}</h2></div>
       ${list.map(p=>`<button class="item" data-act="projects:pick:${p.id}">
-        <span>${esc(p.name)}<small>${p.accessUnknown?L('共有状態は未確認','Sharing unverified'):L(`${p.count}件 · 共有中 ${p.shared}件`,`${p.count} items · ${p.shared} shared`)}</small></span>${I('arrow')}</button>`).join('')}</section>`:
+        <span>${esc(projectLabel(p))}<small>${p.accessUnknown?L('共有状態は未確認','Sharing unverified'):L(`${p.count}件 · 共有中 ${p.shared}件`,`${p.count} items · ${p.shared} shared`)}</small></span>${I('arrow')}</button>`).join('')}</section>`:
       `<div class="panel prStart">
         <div>${box('folder')}<h2>${L('明日も使う決定を、ここに。','Keep decisions for tomorrow.')}</h2>
         <p>${L('会議の結論やメールでの変更を、プロジェクトごとに残せます。次にコードを調べるときは、使ってよい最新版だけを選べます。','Keep meeting decisions and email updates by project. Choose current versions to use in your next code review.')}</p>
@@ -70,13 +71,48 @@ const projects=(()=>{
       ${button('projects:ask',L('M365 で再確認','Ask M365 again'),'chat','btn mini')}</section>
       </aside>`
   }
-  function stopNotice(p){
+  // Keep the alert outside the changing workspace. Never show project
+  // labels, entry text or identifiers until the user opens that project.
+  function stopAlert(){
+    let bar=$('#prStopAlert')
+    const count=unconfirmed.size
+    if(!count){bar?.remove();return}
+    if(!bar){
+      bar=document.createElement('div')
+      bar.id='prStopAlert'
+      bar.setAttribute('role','alert')
+      M.before(bar)
+    }
+    const message=L(`${count}件の案件で共有停止を確認できません。共有が続いている可能性があります。`,
+      `Sharing may still be active. Stop unconfirmed for ${count} project${count===1?'':'s'}.`)
+    bar.innerHTML=`<span>${I('alarm')}${message}</span><button class="btn mini">${L('停止状況を確認','Review sharing')}</button>`
+    bar.querySelector('button').onclick=()=>{
+      const ids=[...unconfirmed.keys()]
+      if(!ids.length||D.open)return
+      if(view==='projects'){
+        const current=ids.indexOf(failedReadId||project?.id)
+        return show(ids[(current+1)%ids.length])
+      }
+      if(!confirm(L('該当の案件を開きますか？ 今の画面を離れると、受信待ちを中止し、取り込んだ回答は消えます。必要な内容を先に保存してください。',
+        'Open the affected project? Leaving cancels pending receipt and clears the current reply. Save anything you need first.')))return
+      reviewStopId=ids[0]
+      return action('nav:projects')
+    }
+  }
+  function reconcileStops(p){
     const targets=unconfirmed.get(p.id)
-    if(!targets||p.accessUnknown)return ''
+    if(!targets||p.accessUnknown)return
     for(const target of targets){
       if(!p.items.some(e=>(!target||e.id===target)&&e.until>Date.now()))targets.delete(target)
     }
-    if(!targets.size){unconfirmed.delete(p.id);return ''}
+    if(!targets.size){
+      unconfirmed.delete(p.id)
+      db.stopWarning(unconfirmed.size>0)
+      stopAlert()
+    }
+  }
+  function stopNotice(p){
+    if(!unconfirmed.has(p.id))return ''
     return `<div class="prWarn" id="prStopWarning" role="alert">${L(
       '前回の共有停止を確認できませんでした。共有中の項目を確認し、停止する場合はもう一度実行してください。',
       'A previous stop was unconfirmed. Check what is still shared and retry if needed.')}</div>`
@@ -150,8 +186,9 @@ const projects=(()=>{
   }
   function render(){
     const p=project
+    if(p)reconcileStops(p)
     M.innerHTML=`<section class="projects">
-      <div class="hgroup"><div><h1>${p?esc(p.name):L('プロジェクト','Projects')}</h1>
+      <div class="hgroup"><div><h1>${p?esc(db.label(p)):L('プロジェクト','Projects')}</h1>
       <div class="prSub">${p?(db.native?L('端末内に保存 · 許可した版だけを共有','On this device · share only approved versions'):L('タブ内で作業 · ファイルで再開','Work in this tab · reopen from file')):
         L('資料から選んだ要点と、その変更を残します。','Keep selected findings and track their changes.')}</div></div>${selector(p)}</div>
       ${skipNotice(catalog)}${p?workspace(p):start()}</section>`
@@ -213,7 +250,8 @@ const projects=(()=>{
   document.addEventListener('close',e=>{
     if(e.target===D&&afterDialog){afterDialog=false;refresh()}
   },true)
-  async function show(id=project?.id){
+  async function show(id=reviewStopId||project?.id){
+    reviewStopId=null
     const seq=++serial,revision=writeRevision
     afterDialog=false
     clearTimeout(expiry)
@@ -226,10 +264,12 @@ const projects=(()=>{
       if(!here())return
       if(writeRevision!==revision)return show(id)
       catalog=index
+      failedReadId=!found&&unconfirmed.has(id)?id:null
       if(id!==project?.id||p?.generation!==project?.generation)reset()
       project=p;render()
     }catch(e){
       if(!here())return
+      failedReadId=id
       M.innerHTML=`<div class="panel body"><p role="alert">${esc(e.message)}</p>${button('projects:reload',L('再読込','Retry'),'restore')}</div>`
     }
   }
@@ -271,15 +311,17 @@ const projects=(()=>{
     }catch{
       // A timeout or conflict is not proof that access ended.
     }finally{
+      if(!verified){
+        if(!unconfirmed.has(p.id))unconfirmed.set(p.id,new Set())
+        unconfirmed.get(p.id).add(op.all?'':item.id)
+        db.stopWarning(true)
+        stopAlert()
+      }else reconcileStops(next)
       stops.delete(p.id)
       ++writeRevision
       if(!stops.size)db.stopPending(false)
     }
     const failure=L('共有の停止を確認できません。再読込後に共有状態を確認し、必要なら再試行してください。','Could not confirm the stop. Check access after reloading and retry if needed.')
-    if(!verified){
-      if(!unconfirmed.has(p.id))unconfirmed.set(p.id,new Set())
-      unconfirmed.get(p.id).add(op.all?'':item.id)
-    }
     if(view!=='projects'||request!==serial||project!==p){
       if(view==='projects'&&project?.id===p.id){
         if(!verified&&$('#prShared'))toast(failure)
@@ -294,7 +336,7 @@ const projects=(()=>{
     project=next
     render()
     const count=visibleCount(next)
-    toast(op.all?L(`「${p.name}」の共有を全て停止しました。以前のコピーは回収できません。`,`Stopped all sharing in ${p.name}. Previous copies cannot be recalled.`):
+    toast(op.all?L(`「${db.label(p)}」の共有を全て停止しました。以前のコピーは回収できません。`,`Stopped all sharing in ${db.label(p)}. Previous copies cannot be recalled.`):
       L(`「${item.title}」の共有を停止しました。残り${count}件を共有中です。以前のコピーは回収できません。`,
         `Stopped sharing “${item.title}”. ${count} still shared. Previous copies cannot be recalled.`))
   }
@@ -310,7 +352,7 @@ const projects=(()=>{
       onSaved()
       const area=$('#prSaved')
       if(area){
-        area.innerHTML=`<div class="prSaved">${I('check')}<span>${esc(p.name)} · ${db.native?L('非共有で保存済み','Saved privately'):L('このタブに保存中。閉じる前に書き出してください。','Kept in this tab. Save a file before closing.')}</span>
+        area.innerHTML=`<div class="prSaved">${I('check')}<span>${esc(db.label(p))} · ${db.native?L('非共有で保存済み','Saved privately'):L('このタブに保存中。閉じる前に書き出してください。','Kept in this tab. Save a file before closing.')}</span>
           ${button('nav:projects',L('案件を開く','Open project'),'right','btn mini')}</div>`
         area.scrollIntoView({block:'nearest'})
       }
@@ -328,7 +370,7 @@ const projects=(()=>{
         if(first&&!index.projects.length&&!index.skipped)return edit(null)
         modal(title,`<div class="prForm">${skipNotice(index)}
           ${hint(L('この回答の保存先を選んでください。','Choose a destination for this reply.'))}
-          ${index.projects.map(p=>`<button class="item" data-target="${p.id}">${esc(p.name)}${I('arrow')}</button>`).join('')}
+          ${index.projects.map(p=>`<button class="item" data-target="${p.id}">${esc(db.label(p))}${I('arrow')}</button>`).join('')}
           <button class="item" data-target="">${L('新しいプロジェクト','New project')}${I('plus')}</button>
           ${db.native?'':`<button class="item" id="prOpenHere">${L('ファイルをこのタブで開く','Open a file in this tab')}${I('folder')}</button><input type="file" id="prHereFile" accept=".json,application/json" hidden>`}</div>`)
         let selection=0
@@ -357,7 +399,7 @@ const projects=(()=>{
   async function act(cmd,id){
     const p=project,item=p?.items.find(e=>e.id===id)
     const changed=next=>{use(next);return show()}
-    if(cmd==='reload')return show()
+    if(cmd==='reload')return show(failedReadId||project?.id)
     if(cmd==='pick')return show(id)
     if(cmd==='new')return review.create(saved)
     if(cmd==='first')return review.edit(null,null,null,false,saved)
@@ -393,5 +435,5 @@ const projects=(()=>{
   function reconcile(previous){
     if(view==='projects'&&project===previous&&$('#prEntries'))show()
   }
-  return {show,act,capture,name,reconcile}
+  return {show,act,capture,name,reconcile,stopAlert}
 })()

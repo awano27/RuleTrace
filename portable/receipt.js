@@ -105,43 +105,46 @@ For cancellations, use "Cancellations are free at least N hours before the booki
       if(!group.length)results.push({type,state:'MISSING',content:'',date:'-'})
       else if(group.length>5||group.length>1&&group.some(row=>['NA','NONE'].includes(row.state)))bad()
     }
-    const clean=s=>s.normalize('NFKC').toLowerCase().replace(/[\s.,、。]/g,'')
-    // Only compare otherwise identical quantitative statements. Never
-    // infer an ordering between two sources from a date or an amount.
+    // Use the same decimal spelling for decisions, questions and withdrawals.
+    // Delimit complete tokens (NUL is rejected on input) so a substring
+    // match cannot turn 1.5 into 15 or match the first two digits of 100.
     function quantity(text){
       const line=text.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim().replace(/[。.]+$/,'')
       const values=[]
       const numbers=/\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{4}年\d{1,2}月\d{1,2}日|[+-]?\d+(?:[.,]\d+)*/g
-      const shape=line.replace(numbers,(value,at)=>{
+      const tokens=line.replace(numbers,(value,at)=>{
         // Keep identifiers, dates, versions and ambiguous separators literal.
         const before=line.slice(0,at)
         if(/[a-z_\/]$|(?:番号|コード|\bid|\bno\.?)\s*[:#-]?\s*[a-z0-9_.\/-]*$/.test(before)||
-           !/^[-+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value))return value
+           !/^[-+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value))return '\0L'+value+'\0'
         const separator=/\d *$/.test(before)&&/^[+-]/.test(value)?value[0]:''
         if(separator)value=value.slice(1)
         // Work in decimal strings so long counts cannot round to the same value.
         let [whole,part='']=value.replace(/[+,]/g,'').split('.')
         whole=whole.replace(/^(-?)0+(?=\d)/,'$1')
         part=part.replace(/0+$/,'')
-        values.push(part?whole+'.'+part:whole==='-0'?'0':whole)
-        return separator+'#'
-      }).replace(/ *# */g,'#')
-      if(!values.length||shape.replace(/[^a-z\u3040-\u30ff\u3400-\u9fff]/g,'').length<2)return null
-      return {shape,values:values.join('|')}
+        const canonical=part?whole+'.'+part:whole==='-0'?'0':whole
+        values.push(canonical)
+        return separator+'\0Q'+canonical+'\0'
+      })
+      const phrase=tokens.replace(/[\s、。]/g,'')
+      const shape=tokens.replace(/ *\0Q[^\0]+\0 */g,'#').replace(/\0L([^\0]+)\0/g,'$1')
+      const comparable=values.length&&shape.replace(/[^a-z\u3040-\u30ff\u3400-\u9fff]/g,'').length>=2
+      return {phrase,shape:comparable?shape:null,values:values.join('|')}
     }
-    const quantities=new Map(results.filter(r=>r.state==='RULE').map(r=>[r,quantity(r.content)]))
+    const quantities=new Map(results.map(r=>[r,quantity(r.content)]))
     for(const item of results.filter(r=>r.state==='RULE')){
-      const fact=clean(item.content)
+      const a=quantities.get(item),fact=a.phrase
       item.conflict=results.some(other=>{
         if(item.rule&&other.rule?.kind===item.rule.kind)return describe(other.rule)!==describe(item.rule)
-        const a=quantities.get(item),b=quantities.get(other)
-        if(a&&b&&a.shape===b.shape&&a.values!==b.values)return true
+        const b=quantities.get(other)
+        if(other.state==='RULE'&&a.shape&&a.shape===b.shape&&a.values!==b.values)return true
         if(!['OPEN','DROP'].includes(other.state))return false
-        const note=clean(other.content)
+        const note=b.phrase
         if(fact&&note&&(note.includes(fact)||fact.includes(note)))return true
         if(matches('reference',other.content))return true
         if(item.rule?.kind==='cancel'){
-          const durations=note.matchAll(/(\d+)(時間|日|hours?|days?)/g)
+          const durations=note.matchAll(/\0Q(\d+)\0(時間|日|hours?|days?)/g)
           return [...durations].some(([,n,unit])=>+n*(/^(日|days?)$/.test(unit)?24:1)===item.rule.hours)
         }
         if(item.rule?.kind==='orders')return matches(item.rule.rule+'Store',other.content)

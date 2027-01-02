@@ -34,6 +34,7 @@ const projectData=(()=>{
       unresolved:L('未決・撤回の内容です。決定にするには、確認できた新しい条件を要約に記入してください。','This item appears unresolved or withdrawn. Enter the newly confirmed condition before marking it as a decision.'),
       changed:L('別の画面で更新されました。変更は保存していません。案件を開き直し、最新版と比べてください。','The project changed elsewhere. Your change was not saved. Reopen and compare the latest version.'),
       exists:L('同じ名前または識別子をすでに使用しています。既存の内容を保持しました。','This name or ID is already in use. The existing data was kept.'),
+      catalog:L('開けない案件があり、同名の案件がないか確認できません。新規作成を中止しました。プロジェクトを再読込してからやり直してください。','A project could not be read. We could not check for a duplicate name, so nothing was created. Refresh Projects and try again.'),
       limit:L('案件ごとに100項目、合計400版まで保存できます。','Each project can contain up to 100 items and 400 revisions.'),
       access:L('共有状態を確認できません。直接読み取りを保留しています。案件を再読込し、解消しなければ「この案件の共有を全て停止」で許可を解除してください。','Sharing is unverified. Direct reads are on hold. Refresh the project. If this persists, use Stop all sharing to clear its permissions.'),
       storage:L('保存先を確認できません。共有状態の変更も確認できていません。再読込して確認してください。必要な内容は許可された場所に控えてください。','Storage unavailable. Sharing changes are unconfirmed. Reload to check. Keep any needed edits in an approved location.'),
@@ -105,8 +106,26 @@ const projectData=(()=>{
       catch{done({error:'storage'})}
     })
   }
+  // A short local label also distinguishes pre-existing duplicates. Never
+  // modify a project's name or include this label in a copied brief.
+  let ambiguousPrefixes=new Set()
+  function label(p){
+    if(!host)return p.name
+    const prefix=p.id.slice(0,8)
+    return '['+(ambiguousPrefixes.has(prefix)?p.id:prefix)+'] '+p.name
+  }
   async function index(){
-    if(host)return send({op:'index'})
+    if(host){
+      const data=await send({op:'index'})
+      const prefixes=new Set(),ambiguous=new Set()
+      for(const row of data.projects){
+        const key=row.id.slice(0,8)
+        if(prefixes.has(key))ambiguous.add(key)
+        prefixes.add(key)
+      }
+      ambiguousPrefixes=ambiguous
+      return data
+    }
     const projects=Array.from(local.values(),p=>({id:p.id,name:p.name,count:p.items.length,shared:0}))
     return {projects,skipped:0,command:''}
   }
@@ -166,5 +185,6 @@ const projectData=(()=>{
     return p
   }
   function stopPending(busy){host?.postMessage(busy?'stopping':'settled')}
-  return {native:!!host,normal,current,active,same,sensitive,needsReview,resolved,warning,line,dateOK,read,index,commit,serialize,restore,stopPending}
+  function stopWarning(active){host?.postMessage(active?'stop-unconfirmed':'stop-cleared')}
+  return {native:!!host,normal,current,active,same,sensitive,needsReview,resolved,warning,line,dateOK,read,index,commit,serialize,restore,stopPending,stopWarning,label}
 })()

@@ -19,12 +19,15 @@ namespace RuleTrace
                     new Mcp(store, args[1]).Run(input, output);
                 return 0;
             }
-            if (args.Length == 2 && (args[0] == "--expire" || args[0] == "--legacy-pending") &&
+            if (args.Length == 2 && (args[0] == "--expire" || args[0] == "--legacy-pending" ||
+                args[0] == "--legacy-unconfirmed") &&
                 ProjectData.ValidId(args[1]))
             {
                 var p = store.Read(args[1]);
                 if (args[0] == "--expire")
                     foreach (var e in p.items) e.until = e.until == 0 ? 0 : ProjectData.Now - 1;
+                else if (args[0] == "--legacy-unconfirmed")
+                    p.items[0].Current.summary = "料率25%は確定していません";
                 else
                     p.items[0].Current.summary = "審査はpendingです";
                 byte[] bytes = ProtectedData.Protect(ProjectData.Utf8.GetBytes(ProjectData.Json().Serialize(p)),

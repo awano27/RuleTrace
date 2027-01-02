@@ -1,9 +1,14 @@
-RuleTrace v0.7.1-preview — check the M365 and GitHub Copilot handoff
+RuleTrace v0.7.2-preview — check the M365 and GitHub Copilot handoff
 
 Use an approved PC and fictional data only. Mark prohibited steps BLOCKED.
 Opening the kit does not sign in, send a prompt or change any client settings.
 Check permission to handle, save and transfer the data separately. Do not
 paste content if transfer to GitHub Copilot is prohibited.
+
+Choose App tested to separate HTML and Windows reports. For each failed or
+blocked check, select a reason and all affected steps. You can save a draft.
+On Windows, verify the identifier before the project name. If a stop warning
+remains, choose Review sharing, refresh the affected project and retry.
 
 This is a short rehearsal. For acceptance use 06-acceptance.en.md and choose
 Workplace check → Record handoff checks. For code investigation, open only

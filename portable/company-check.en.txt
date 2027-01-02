@@ -14,9 +14,11 @@ The same steps are in Workplace check → Open instructions.
 Choose Workplace check → Record handoff checks to record the applicable
 checks from 06-acceptance.en.md. Only open 07-practice in GitHub Copilot.
 The parent folder contains the answer key. Verify permission before sharing.
-Save route report exports methods and outcomes without certifying a connection.
+Choose App tested to separate HTML and Windows checks. For Fail and Blocked,
+select a reason and all affected steps. Save route report keeps these choices
+and the results in JSON. It does not certify a connection.
 
-Optional app reply check for v0.7.1-preview
+Optional app reply check for v0.7.2-preview
 This exercise is independent of steps 1–4. It is excluded from the SQL report.
 1  Open RuleTrace.html. Choose EN, M365 replies, Run rehearsal. Clear, select
    the receipt method, then Copy practice request and wait. No topic is needed.
